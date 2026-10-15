@@ -137,6 +137,8 @@ BM25 略胜。词法查询本来就是它的主场。
 
 端到端本地冷启动（检索 2.8 s + 下载 1.1 s + 嵌入 4.5 s + 生成 1.8 s）：**21.0 s -> 11.1 s**；同主题二次提问（内存缓存命中）2.9 s。
 
+线上（Railway）复测同一条路径：冷启动 **25.9 s**（优化前 80.7 s），热启动 3.9 s；剩余大头是全文嵌入（17.9 s，跨区网络每批约 3 s），把 `EMBEDDING_CONCURRENCY` 提到 8 预计还能再降。
+
 实现：`EMBEDDING_CONCURRENCY`（默认 4）控制嵌入批次并发，`LITSCOPE_FULLTEXT_CONCURRENCY`（默认 4）控制全文下载并发；两者都做容错解析，乱填不会让服务崩溃。`/api/ask` 响应新增 `timings` 字段（sources / abstract_index / fulltext_fetch / fulltext_index / answer），线上冷启动可逐段归因。
 
 ## 踩过的一个真坑：跨语言静默失败
