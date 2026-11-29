@@ -2,9 +2,10 @@
 
 输入一个研究主题，得到一份每个结论都能回溯到原文的工作草稿。
 
-![架构](docs/assets/architecture.png)
-
+[![ci](https://github.com/520qianjiu/litscope/actions/workflows/ci.yml/badge.svg)](https://github.com/520qianjiu/litscope/actions/workflows/ci.yml)
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/520qianjiu/litscope)
+
+![架构](docs/assets/architecture.png)
 
 ## 解决什么问题
 
@@ -141,6 +142,49 @@ BM25 略胜。词法查询本来就是它的主场。
 
 实现：`EMBEDDING_CONCURRENCY`（默认 4）控制嵌入批次并发，`LITSCOPE_FULLTEXT_CONCURRENCY`（默认 4）控制全文下载并发；两者都做容错解析，乱填不会让服务崩溃。`/api/ask` 响应新增 `timings` 字段（sources / abstract_index / fulltext_fetch / fulltext_index / answer），线上冷启动可逐段归因。
 
+### 7. 冷启动继续拆：三源并发、查询缓存、索引落盘（W10）
+
+上次优化只解决了嵌入批次，剩下三处仍然串行或重复计算。
+
+#### A. 三源串行 -> 并发
+
+三条查询实测（`python scripts/bench_sources.py --queries 3 --limit 8`，三源各取 8 条）：
+
+| 查询 | 串行 | 并发 | 加速 |
+| --- | --- | --- | --- |
+| graph neural network | 16.54 s | 2.57 s | 6.43× |
+| protein structure prediction | 5.03 s | 2.72 s | 1.85× |
+| reinforcement learning | 5.13 s | 2.58 s | 1.99× |
+| 合计 | 26.70 s | 7.87 s | **3.39×** |
+
+怎么读：
+
+1. 第一条含 TLS 冷启动，热态稳定在 **~1.9×**，不是 3×。
+2. **并发只能把"三次等待相加"压成"等最慢的一次"**，上限由 Crossref 决定。想再快就得加缓存或换源，不是加线程。
+3. 这一次三条查询的结果集完全重合（24/24），但上游并不保证确定性——同一查询重跑两次可能漂移（第一次跑 benchmark 时就出现过差异）。所以合并顺序用离线假源锁定，线上只测时延。
+
+#### B. 索引落盘：重启不再重检索 + 重嵌入
+
+`app/index/cache.py` 把建好的语料（papers + records + float32 向量）压成一个 zip。key = 版本 + topic + per_source + 源列表 + 嵌入器指纹（`name|model|dim`）。
+
+读取时四道校验：版本、key、指纹、向量维度，外加 TTL（`LITSCOPE_INDEX_TTL`，默认 168 小时）。任何一项不符或文件损坏都返回 None 走重建——**缓存坏了最多慢一次，不会让请求失败**。写入用临时文件 + `os.replace`，读不到半个包。
+
+同一规模下缓存层实测（`python scripts/bench_index_cache.py --chunks 1429 --dim 1024`）：1429 chunk × 1024 维 → **5.4 MB，写入 0.31 s，读回 0.10 s**。对比第 6 节重新嵌入的 4.1 s，读盘基本是白送；代价是磁盘空间和一次指纹校验。
+
+默认关闭（测试和 CI 不该继承上一次的语料），`scripts/serve.py` 本地启动时默认打开；部署到无状态平台要么挂持久卷，要么别开。全文 chunk 不进这个包——PDF 有独立的磁盘缓存，重建只需要重新分块和嵌入。
+
+#### C. 查询向量缓存：重复问题不再付一次网络往返
+
+`QueryCacheEmbedder` 是包在嵌入器外面的 LRU，只缓存单条查询（建索引用的是 batch，缓存没有意义）。默认 256 条，`EMBEDDING_QUERY_CACHE=0` 关闭。
+
+命中情况在 `/api/health` 的 `embedder_cache` 里可查（hits / misses / evictions / hit_rate），`/api/ask` 的 `timings.index_cache` 会显示 `hit` / `miss` / `off` / `write-failed`。
+
+复现：
+
+    python scripts/bench_sources.py --queries 3 --limit 8 --out metrics_sources_concurrency.json
+    python eval/fulltext_eval.py --topics "graph neural network,protein structure prediction" \
+        --papers 6 --questions 8 --out eval/metrics_fulltext.json
+
 ## 踩过的一个真坑：跨语言静默失败
 
 最初版本用我自己写的 256 维哈希嵌入，并用 BM25 做词法基线。跑中文提问时出现了这个：
@@ -174,7 +218,7 @@ BM25 略胜。词法查询本来就是它的主场。
 
 1. **报错位置和真实错误无关**：看到的是「嵌入维度解析失败」，真正的问题是「变量填串了」。
 2. **发生在导入期**：create_app() 在模块顶层执行，任何配置异常都会让进程直接死掉，而不是返回一个 500。
-3. **我的第一次修复是错的**：我加了一层 try/except，在异常分支里回退调用 uild_embedder(hashing)——而那个调用**同样会读 EMBEDDING_DIM**，于是回退也炸了。安全网自己踩了同一个坑。
+3. **我的第一次修复是错的**：我加了一层 try/except，在异常分支里回退调用 `build_embedder(hashing)`——而那个调用**同样会读 EMBEDDING_DIM**，于是回退也炸了。安全网自己踩了同一个坑。
 
 ### 修复
 
@@ -190,21 +234,24 @@ BM25 略胜。词法查询本来就是它的主场。
 ## 已知限制
 
 - 全文只覆盖 arXiv 与 PMC 开放获取子集，其余记录仍是摘要级
-- 评测标签偏简单（标题译中文 / 关键词查询）；英文关键词模式下 Recall@5 已饱和，区分度主要来自 R@1 与 MRR
+- 评测标签偏简单（标题译中文 / 关键词查询）；英文关键词模式下 Recall@5 已饱和，区分度主要来自 R@1 与 MRR；全文客观评测当前约 8 题/主题，多主题聚合已支持但样本仍小
 - 裁判与生成同源（deepseek-flash），负对照只做了部分缓解，不能完全排除自我偏好
-- dense 检索每次查询要一次 embedding API 调用（约 200 ms），未做查询向量缓存
-- 多源检索（三个源的查询）仍是串行；全文下载与嵌入批次为有限并发（默认 4 路）；语料索引只存在内存里，进程重启后需重建
+- dense 首次查询仍要一次 embedding API 调用（约 200 ms），缓存只对重复问题生效；缓存存在进程内存里，重启即失效
+- 三源已并发，但下限由最慢源决定；没有做单飞，同一主题的并发首问会各建一次索引
+- 索引缓存默认关闭，需要本地目录或持久卷；key 不含上游数据版本，源站新增论文要等 TTL 过期或手动清空缓存
 
 ## 架构
 
 五层，每层可独立测试：
 
     数据层  app/sources/    arXiv / Crossref / PubMed 适配器，统一 Paper
+            app/sources/pool.py  三源并发 + 保序合并 + 单源错误隔离
     处理层  app/dedupe.py   DOI -> 标题规范化 -> 模糊匹配 0.92
             app/index/      分块 + 嵌入（可插拔：哈希 / OpenAI 兼容）
     索引层  app/index/      向量库（纯 Python 余弦）与 BM25
+            app/index/cache.py   索引落盘（版本 + 指纹 + TTL 校验）
     生成层  app/rag/        强制引用的 prompt -> DeepSeek -> 引用回指
-    评测层  eval/           R@k / MRR / 引用支持率 / 裁判负对照
+    评测层  eval/           R@k / MRR / 引用支持率 / 裁判负对照 / 证据命中
 
 ## Web 服务
 
@@ -212,10 +259,10 @@ BM25 略胜。词法查询本来就是它的主场。
 
 | 接口 | 说明 |
 | --- | --- |
-| GET / | 内置 Web UI |
-| GET /api/health | 嵌入器、检索器、LLM 状态 |
-| GET /api/search?q=&limit=&sources= | 多源检索 + 去重 |
-| POST /api/ask | {topic, question, top_k, per_source, retriever} |
+| GET / | 内置 Web UI：切检索器、点引用跳原文、分阶段耗时、拒答说明 |
+| GET /api/health | 嵌入器、检索器、reranker、LLM 状态；查询缓存命中率与索引缓存统计 |
+| GET /api/search?q=&limit=&sources= | 多源检索 + 去重，返回每源耗时 |
+| POST /api/ask | {topic, question, top_k, per_source, retriever, sources} |
 
 语料按 topic 缓存在内存中，同主题二次提问不再重建索引。响应里的 timings 字段（sources / abstract_index / fulltext_fetch / fulltext_index / answer）可逐段核对耗时；线上演示前先把要问的问题问一遍即可预热。
 
@@ -235,16 +282,25 @@ BM25 略胜。词法查询本来就是它的主场。
 
     EMBEDDING_CONCURRENCY=4           # 嵌入批次并发数，默认 4
     LITSCOPE_FULLTEXT_CONCURRENCY=4   # 全文下载并发数，默认 4
+    SOURCE_CONCURRENCY=3              # 三源检索并发数，默认 3
+    EMBEDDING_QUERY_CACHE=256         # 查询向量缓存条数，0 = 关闭
+    LITSCOPE_INDEX_CACHE=             # 索引缓存目录；空 = 关闭，1 = 用默认目录
+    LITSCOPE_INDEX_TTL=168            # 索引缓存有效期（小时），0 = 不过期
 
 ## 部署
 
 见 docs/DEPLOY.md（Render / Railway 单服务部署，含上线自检清单）。
 
+容器方式（缓存挂到卷上，重启不用重建索引）：
+
+    docker build -t litscope .
+    docker run -p 8000:8000 --env-file .env -v litscope-data:/data litscope
+
 ## 单元测试
 
-    python -m unittest discover -s tests   # 129 passed
+    python -m unittest discover -s tests   # 173 passed
 
-全部离线可跑，不需要 API key（靠 ScriptedClient + 假数据源）。覆盖：三个源解析器、去重合并、分块、哈希嵌入、向量检索与持久化、BM25、零分词重叠过滤、引用解析、prompt 组装、RAG 流程、裁判判定、API 端点与语料缓存、嵌入/下载并发与分阶段计时。
+全部离线可跑，不需要 API key（靠 ScriptedClient + 假数据源）。覆盖：三个源解析器、去重合并、分块、哈希嵌入、向量检索与持久化、BM25、零分词重叠过滤、引用解析、prompt 组装、RAG 流程、裁判判定、API 端点与语料缓存、嵌入/下载/检索并发、查询向量缓存、索引落盘的四类失效、评测聚合与分阶段计时。CI 在 Python 3.11 / 3.13 上各跑一遍，并额外做一次起服务 + 探活。
 
 ## 项目结构
 
@@ -266,5 +322,6 @@ BM25 略胜。词法查询本来就是它的主场。
 - W7 arXiv / PMC 全文检索（章节感知分块 + 两级检索）+ 客观评测
 - W8 交叉编码器重排（三个指标同时提升）
 - W9 冷启动优化（并行嵌入/下载 + 分阶段计时）
+- W10 三源并发检索 + 查询向量缓存 + 索引落盘复用 + UI/CI/Docker + 多主题评测聚合
 
-下一步：线上复测冷启动数字并准备演示。
+下一步：把索引缓存搬到对象存储（多实例共享），引用审计从"编号存在"升级到"句子级蕴含"。

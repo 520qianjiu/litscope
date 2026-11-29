@@ -78,10 +78,11 @@ render.yaml 已经声明好的（不用重复填）：
 期望返回 status ok、embedder openai-compatible、retriever dense、llm ready。然后逐项确认：
 
 1. 首页打开，用**中文**提问，能出带引用的回答
-2. 点开引用条目，能核对到具体 chunk 文本
-3. 同一主题再问一次，响应明显变快（语料缓存生效）
-4. 故意问一个语料里没有的问题，确认模型拒答而不是编造
+2. 点开引用条目，能核对到具体 chunk 文本（卡片里有标题、章节、score）
+3. 同一主题再问一次，响应明显变快（语料缓存生效），`timings.index_cache` 变成 `hit`
+4. 故意问一个语料里没有的问题，确认页面显示「未作答（已拒答）」而不是编造
 5. 把 /api/health 的 retriever 与本地对比，确认线上确实用的是 dense
+6. /api/health 里看 `embedder_cache.hit_rate` 与 `index_cache`：前者应随重复提问上升
 
 ## 6. 免费档的两个坑
 
@@ -101,3 +102,18 @@ render.yaml 已经声明好的（不用重复填）：
 | --- | --- | --- |
 | EMBEDDING_CONCURRENCY | 4 | 嵌入批次并发数；网络慢可试 6，遇 429 降回 4 |
 | LITSCOPE_FULLTEXT_CONCURRENCY | 4 | 全文下载并发数 |
+| SOURCE_CONCURRENCY | 3 | 三源检索并发数；并发只把「三次等待相加」压成「等最慢一次」，上限由最慢源决定 |
+| EMBEDDING_QUERY_CACHE | 256 | 查询向量 LRU 条数，0 关闭；重复提问不再付一次 embedding 往返 |
+| LITSCOPE_INDEX_CACHE | 空（关闭） | 索引缓存目录；设 `1` 用系统临时目录，或给绝对路径 |
+| LITSCOPE_INDEX_TTL | 168 | 索引缓存有效期（小时），0 表示不过期 |
+
+`LITSCOPE_INDEX_CACHE` 只在**有持久磁盘**时有意义：Render / Railway 免费档的磁盘是临时的，重启即丢；要么别开，要么挂卷。本地 `python scripts/serve.py` 默认打开（写系统临时目录）。
+
+## 8. 容器与 CI
+
+仓库自带 `Dockerfile`，镜像里把索引与全文缓存指向 `/data`，挂卷即可跨重启复用：
+
+    docker build -t litscope .
+    docker run -p 8000:8000 --env-file .env -v litscope-data:/data litscope
+
+`.github/workflows/ci.yml` 在 Python 3.11 / 3.13 上跑全量离线单测（带覆盖率报告），另起一个 job 真正启动服务并探活 `/api/health`。

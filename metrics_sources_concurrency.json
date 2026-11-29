@@ -1,0 +1,98 @@
+{
+  "source": "scripts/bench_sources.py",
+  "queries": [
+    {
+      "query": "graph neural network",
+      "papers": 24,
+      "serial_s": 16.54,
+      "concurrent_s": 2.57,
+      "speedup": 6.43,
+      "overlap": 24,
+      "overlap_ratio": 1.0,
+      "errors": [],
+      "per_source": [
+        {
+          "source": "arxiv",
+          "papers": 8,
+          "ms": 793.3,
+          "error": null
+        },
+        {
+          "source": "crossref",
+          "papers": 8,
+          "ms": 1203.5,
+          "error": null
+        },
+        {
+          "source": "pubmed",
+          "papers": 8,
+          "ms": 2570.8,
+          "error": null
+        }
+      ]
+    },
+    {
+      "query": "protein structure prediction",
+      "papers": 24,
+      "serial_s": 5.03,
+      "concurrent_s": 2.72,
+      "speedup": 1.85,
+      "overlap": 24,
+      "overlap_ratio": 1.0,
+      "errors": [],
+      "per_source": [
+        {
+          "source": "arxiv",
+          "papers": 8,
+          "ms": 901.6,
+          "error": null
+        },
+        {
+          "source": "crossref",
+          "papers": 8,
+          "ms": 1164.3,
+          "error": null
+        },
+        {
+          "source": "pubmed",
+          "papers": 8,
+          "ms": 2722.2,
+          "error": null
+        }
+      ]
+    },
+    {
+      "query": "reinforcement learning",
+      "papers": 24,
+      "serial_s": 5.13,
+      "concurrent_s": 2.58,
+      "speedup": 1.99,
+      "overlap": 24,
+      "overlap_ratio": 1.0,
+      "errors": [],
+      "per_source": [
+        {
+          "source": "arxiv",
+          "papers": 8,
+          "ms": 1093.3,
+          "error": null
+        },
+        {
+          "source": "crossref",
+          "papers": 8,
+          "ms": 1142.2,
+          "error": null
+        },
+        {
+          "source": "pubmed",
+          "papers": 8,
+          "ms": 2581.4,
+          "error": null
+        }
+      ]
+    }
+  ],
+  "serial_total": 26.7,
+  "concurrent_total": 7.87,
+  "speedup": 3.39
+}
