@@ -1,0 +1,989 @@
+{
+  "topics": [
+    "graph neural network",
+    "protein structure prediction"
+  ],
+  "config": {
+    "papers_per_topic": 6,
+    "questions_per_topic": 8,
+    "top_k": 5,
+    "candidates": 4,
+    "seed": 7
+  },
+  "per_topic": [
+    {
+      "topic": "graph neural network",
+      "corpus_papers": 18,
+      "papers_with_fulltext": 11,
+      "abstract_chunks": 75,
+      "fulltext_chunks": 2392,
+      "questions": [
+        {
+          "paper_uid": "arxiv:1609.04846v1",
+          "section": "FULLTEXT",
+          "evidence": "Another operation that has a high computational cost is the computation of the inverse of eH.",
+          "question": "What operation has a high computational cost?"
+        },
+        {
+          "paper_uid": "arxiv:1909.10086v3",
+          "section": "FULLTEXT",
+          "evidence": "For instance, if we choose f(·) as the identity function, the transformation becomes the Laplacian eigenmaps [2].",
+          "question": "What does the transformation become if we choose f(·) as the identity function?"
+        },
+        {
+          "paper_uid": "arxiv:2502.01654v1",
+          "section": "FULLTEXT",
+          "evidence": "W llowing is an pose there is following for s abstract ex ntrations on t n this paper.",
+          "question": "What is the paper about?"
+        },
+        {
+          "paper_uid": "arxiv:1803.02421v2",
+          "section": "FULLTEXT",
+          "evidence": "In the convolutional operation, the input (usually a 2-dimensional representation) is scanned (convolved) by a small-sized weight matrix, referred to as a ﬁlter.",
+          "question": "What is the small-sized weight matrix referred to as in the convolutional operation?"
+        },
+        {
+          "paper_uid": "arxiv:2406.00552v4",
+          "section": "EXPERIMENTAL METHODOLOGY",
+          "evidence": "We validated our search by matching the best test accuracies we found in the literature on GNN training systems we reviewed.",
+          "question": "What did we validate our search by matching?"
+        },
+        {
+          "paper_uid": "pubmed:40728607",
+          "section": "RESULTS",
+          "evidence": "External validation of 3D DenseNet In the external validation cohort, the three-class model maintained strong diagnostic performance.",
+          "question": "What did the three-class model maintain in the external validation cohort?"
+        },
+        {
+          "paper_uid": "pubmed:40830547",
+          "section": "RESULTS",
+          "evidence": "There is a clear distinction between the performance on Accuracy and Hits@n metrics.",
+          "question": "What is there a clear distinction between?"
+        },
+        {
+          "paper_uid": "pubmed:40550083",
+          "section": "INTRODUCTION",
+          "evidence": "Where and represent a pair of chemical molecule interaction type type , we need to find a graph neural network model to analyze the probability that any combination of 2 chemical molecule graphs will lead to a given interaction type .",
+          "question": "What do we need to find a graph neural network model to analyze the probability of?"
+        }
+      ],
+      "reranker": "openai-compatible-rerank",
+      "results": [
+        {
+          "arm": "abstract-only (dense)",
+          "questions": 8,
+          "evidence_recall": 0.0,
+          "refusal_rate": 1.0,
+          "citation_support_rate": 0.6,
+          "details": [
+            {
+              "question": "What operation has a high computational cost?",
+              "evidence_found": false,
+              "refused": true,
+              "citation_support": 0.0,
+              "answer_chars": 158,
+              "topic": "graph neural network"
+            },
+            {
+              "question": "What does the transformation become if we choose f(·) as the identity function?",
+              "evidence_found": false,
+              "refused": true,
+              "citation_support": 0.0,
+              "answer_chars": 270,
+              "topic": "graph neural network"
+            },
+            {
+              "question": "What is the paper about?",
+              "evidence_found": false,
+              "refused": true,
+              "citation_support": 1.0,
+              "answer_chars": 406,
+              "topic": "graph neural network"
+            },
+            {
+              "question": "What is the small-sized weight matrix referred to as in the convolutional operation?",
+              "evidence_found": false,
+              "refused": true,
+              "citation_support": 0.0,
+              "answer_chars": 435,
+              "topic": "graph neural network"
+            },
+            {
+              "question": "What did we validate our search by matching?",
+              "evidence_found": false,
+              "refused": true,
+              "citation_support": 0.0,
+              "answer_chars": 257,
+              "topic": "graph neural network"
+            },
+            {
+              "question": "What did the three-class model maintain in the external validation cohort?",
+              "evidence_found": false,
+              "refused": true,
+              "citation_support": 0.0,
+              "answer_chars": 192,
+              "topic": "graph neural network"
+            },
+            {
+              "question": "What is there a clear distinction between?",
+              "evidence_found": false,
+              "refused": true,
+              "citation_support": 1.0,
+              "answer_chars": 898,
+              "topic": "graph neural network"
+            },
+            {
+              "question": "What do we need to find a graph neural network model to analyze the probability of?",
+              "evidence_found": false,
+              "refused": true,
+              "citation_support": 1.0,
+              "answer_chars": 714,
+              "topic": "graph neural network"
+            }
+          ]
+        },
+        {
+          "arm": "two-stage full-text",
+          "questions": 8,
+          "evidence_recall": 0.125,
+          "refusal_rate": 0.625,
+          "citation_support_rate": 0.25,
+          "details": [
+            {
+              "question": "What operation has a high computational cost?",
+              "evidence_found": false,
+              "refused": false,
+              "citation_support": 1.0,
+              "answer_chars": 391,
+              "topic": "graph neural network"
+            },
+            {
+              "question": "What does the transformation become if we choose f(·) as the identity function?",
+              "evidence_found": false,
+              "refused": true,
+              "citation_support": 0.0,
+              "answer_chars": 370,
+              "topic": "graph neural network"
+            },
+            {
+              "question": "What is the paper about?",
+              "evidence_found": false,
+              "refused": false,
+              "citation_support": 0.0,
+              "answer_chars": 701,
+              "topic": "graph neural network"
+            },
+            {
+              "question": "What is the small-sized weight matrix referred to as in the convolutional operation?",
+              "evidence_found": false,
+              "refused": true,
+              "citation_support": 0.0,
+              "answer_chars": 470,
+              "topic": "graph neural network"
+            },
+            {
+              "question": "What did we validate our search by matching?",
+              "evidence_found": false,
+              "refused": true,
+              "citation_support": 0.0,
+              "answer_chars": 281,
+              "topic": "graph neural network"
+            },
+            {
+              "question": "What did the three-class model maintain in the external validation cohort?",
+              "evidence_found": false,
+              "refused": true,
+              "citation_support": 0.0,
+              "answer_chars": 187,
+              "topic": "graph neural network"
+            },
+            {
+              "question": "What is there a clear distinction between?",
+              "evidence_found": false,
+              "refused": true,
+              "citation_support": 0.0,
+              "answer_chars": 109,
+              "topic": "graph neural network"
+            },
+            {
+              "question": "What do we need to find a graph neural network model to analyze the probability of?",
+              "evidence_found": true,
+              "refused": false,
+              "citation_support": 1.0,
+              "answer_chars": 168,
+              "topic": "graph neural network"
+            }
+          ]
+        },
+        {
+          "arm": "two-stage + openai-compatible-rerank",
+          "questions": 8,
+          "evidence_recall": 0.125,
+          "refusal_rate": 0.875,
+          "citation_support_rate": 0.4286,
+          "details": [
+            {
+              "question": "What operation has a high computational cost?",
+              "evidence_found": false,
+              "refused": false,
+              "citation_support": 1.0,
+              "answer_chars": 184,
+              "topic": "graph neural network"
+            },
+            {
+              "question": "What does the transformation become if we choose f(·) as the identity function?",
+              "evidence_found": false,
+              "refused": true,
+              "citation_support": 0.0,
+              "answer_chars": 459,
+              "topic": "graph neural network"
+            },
+            {
+              "question": "What is the paper about?",
+              "evidence_found": false,
+              "refused": true,
+              "citation_support": 0.0,
+              "answer_chars": 493,
+              "topic": "graph neural network"
+            },
+            {
+              "question": "What is the small-sized weight matrix referred to as in the convolutional operation?",
+              "evidence_found": false,
+              "refused": true,
+              "citation_support": 0.0,
+              "answer_chars": 503,
+              "topic": "graph neural network"
+            },
+            {
+              "question": "What did we validate our search by matching?",
+              "evidence_found": false,
+              "refused": true,
+              "citation_support": 0.0,
+              "answer_chars": 428,
+              "topic": "graph neural network"
+            },
+            {
+              "question": "What did the three-class model maintain in the external validation cohort?",
+              "evidence_found": false,
+              "refused": true,
+              "citation_support": 0.0,
+              "answer_chars": 171,
+              "topic": "graph neural network"
+            },
+            {
+              "question": "What is there a clear distinction between?",
+              "evidence_found": false,
+              "refused": true,
+              "citation_support": 1.0,
+              "answer_chars": 344,
+              "topic": "graph neural network"
+            },
+            {
+              "question": "What do we need to find a graph neural network model to analyze the probability of?",
+              "evidence_found": true,
+              "refused": true,
+              "citation_support": 1.0,
+              "answer_chars": 97,
+              "topic": "graph neural network"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "topic": "protein structure prediction",
+      "corpus_papers": 18,
+      "papers_with_fulltext": 11,
+      "abstract_chunks": 67,
+      "fulltext_chunks": 1696,
+      "questions": [
+        {
+          "paper_uid": "arxiv:1206.3509v1",
+          "section": "METHODOLOGY",
+          "evidence": "METHODOLOGY USED & SPECIFICATIONS A Nov 3.1 HIDDEN MARKOV 3.1.1 INTRODUCTION TO A hidden Markov Model (H modeled is assumed to b the challenge is to dete parameters.",
+          "question": "What methodology and specifications were used?"
+        },
+        {
+          "paper_uid": "arxiv:2207.07410v1",
+          "section": "METHODS",
+          "evidence": "In the SI, we also list proteins that fulfilled the computational criteria, but which were set aside as potentially unreliable after visual inspection.",
+          "question": "What does the SI list regarding proteins that fulfilled the computational criteria but were set aside as potentially unreliable after visual inspection?"
+        },
+        {
+          "paper_uid": "arxiv:2504.06806v1",
+          "section": "FULLTEXT",
+          "evidence": "In agreement with these observations, we then computed a new MBC based on the Rose scale, referred to as MBC(Rose).",
+          "question": "What was the new MBC based on the Rose scale referred to as?"
+        },
+        {
+          "paper_uid": "arxiv:1208.2680v2",
+          "section": "METHODS",
+          "evidence": "Each stage could thus be indexed with the two residue positions (i,j).",
+          "question": "What could each stage be indexed with?"
+        },
+        {
+          "paper_uid": "arxiv:1511.08097v2",
+          "section": "FULLTEXT",
+          "evidence": "The lattice spacing of 0.61 Å enables a large set of allowed orientations of C-C virtual bonds (when a slight fluctuation of their length is allowed) and thereby eliminates any noticeable orientation biases that are present in simple lattice models.",
+          "question": "What does the lattice spacing of 0.61 Å enable?"
+        },
+        {
+          "paper_uid": "pubmed:34050498",
+          "section": "METHODS",
+          "evidence": "For promoter analysis, the 2000 bp genomic sequences upstream of the transcription start sites were extracted using TBtools-II, and putative cis-acting regulatory elements were predicted via PlantCARE (, accessed on 12 November 2026) and functionally categorized.",
+          "question": "What tool was used to extract the 2000 bp genomic sequences upstream of the transcription start sites?"
+        },
+        {
+          "paper_uid": "pubmed:35879651",
+          "section": "METHODS",
+          "evidence": "The feature vector also included 12 structure-based features that comprised 5 groups of descriptors.",
+          "question": "How many structure-based features did the feature vector include?"
+        },
+        {
+          "paper_uid": "pubmed:34759384",
+          "section": "INTRODUCTION",
+          "evidence": "However, this era was inherently constrained by sequence-level inference, rendering it ineffective for remote homologs whose structural and functional similarities elude sequence alignment.",
+          "question": "What was this era inherently constrained by, rendering it ineffective for remote homologs?"
+        }
+      ],
+      "reranker": "openai-compatible-rerank",
+      "results": [
+        {
+          "arm": "abstract-only (dense)",
+          "questions": 8,
+          "evidence_recall": 0.0,
+          "refusal_rate": 0.875,
+          "citation_support_rate": 0.6,
+          "details": [
+            {
+              "question": "What methodology and specifications were used?",
+              "evidence_found": false,
+              "refused": false,
+              "citation_support": 1.0,
+              "answer_chars": 1476,
+              "topic": "protein structure prediction"
+            },
+            {
+              "question": "What does the SI list regarding proteins that fulfilled the computational criteria but were set aside as potentially unreliable after visual inspection?",
+              "evidence_found": false,
+              "refused": true,
+              "citation_support": 0.0,
+              "answer_chars": 351,
+              "topic": "protein structure prediction"
+            },
+            {
+              "question": "What was the new MBC based on the Rose scale referred to as?",
+              "evidence_found": false,
+              "refused": true,
+              "citation_support": 0.5,
+              "answer_chars": 388,
+              "topic": "protein structure prediction"
+            },
+            {
+              "question": "What could each stage be indexed with?",
+              "evidence_found": false,
+              "refused": true,
+              "citation_support": 1.0,
+              "answer_chars": 485,
+              "topic": "protein structure prediction"
+            },
+            {
+              "question": "What does the lattice spacing of 0.61 Å enable?",
+              "evidence_found": false,
+              "refused": true,
+              "citation_support": 0.0,
+              "answer_chars": 163,
+              "topic": "protein structure prediction"
+            },
+            {
+              "question": "What tool was used to extract the 2000 bp genomic sequences upstream of the transcription start sites?",
+              "evidence_found": false,
+              "refused": true,
+              "citation_support": 0.0,
+              "answer_chars": 199,
+              "topic": "protein structure prediction"
+            },
+            {
+              "question": "How many structure-based features did the feature vector include?",
+              "evidence_found": false,
+              "refused": true,
+              "citation_support": 0.0,
+              "answer_chars": 179,
+              "topic": "protein structure prediction"
+            },
+            {
+              "question": "What was this era inherently constrained by, rendering it ineffective for remote homologs?",
+              "evidence_found": false,
+              "refused": true,
+              "citation_support": 0.5,
+              "answer_chars": 858,
+              "topic": "protein structure prediction"
+            }
+          ]
+        },
+        {
+          "arm": "two-stage full-text",
+          "questions": 8,
+          "evidence_recall": 0.375,
+          "refusal_rate": 0.5,
+          "citation_support_rate": 1.0,
+          "details": [
+            {
+              "question": "What methodology and specifications were used?",
+              "evidence_found": false,
+              "refused": false,
+              "citation_support": 1.0,
+              "answer_chars": 627,
+              "topic": "protein structure prediction"
+            },
+            {
+              "question": "What does the SI list regarding proteins that fulfilled the computational criteria but were set aside as potentially unreliable after visual inspection?",
+              "evidence_found": false,
+              "refused": true,
+              "citation_support": 0.0,
+              "answer_chars": 220,
+              "topic": "protein structure prediction"
+            },
+            {
+              "question": "What was the new MBC based on the Rose scale referred to as?",
+              "evidence_found": true,
+              "refused": false,
+              "citation_support": 1.0,
+              "answer_chars": 43,
+              "topic": "protein structure prediction"
+            },
+            {
+              "question": "What could each stage be indexed with?",
+              "evidence_found": true,
+              "refused": false,
+              "citation_support": 1.0,
+              "answer_chars": 31,
+              "topic": "protein structure prediction"
+            },
+            {
+              "question": "What does the lattice spacing of 0.61 Å enable?",
+              "evidence_found": false,
+              "refused": true,
+              "citation_support": 1.0,
+              "answer_chars": 412,
+              "topic": "protein structure prediction"
+            },
+            {
+              "question": "What tool was used to extract the 2000 bp genomic sequences upstream of the transcription start sites?",
+              "evidence_found": false,
+              "refused": true,
+              "citation_support": 0.0,
+              "answer_chars": 198,
+              "topic": "protein structure prediction"
+            },
+            {
+              "question": "How many structure-based features did the feature vector include?",
+              "evidence_found": false,
+              "refused": true,
+              "citation_support": 0.0,
+              "answer_chars": 180,
+              "topic": "protein structure prediction"
+            },
+            {
+              "question": "What was this era inherently constrained by, rendering it ineffective for remote homologs?",
+              "evidence_found": true,
+              "refused": false,
+              "citation_support": 1.0,
+              "answer_chars": 61,
+              "topic": "protein structure prediction"
+            }
+          ]
+        },
+        {
+          "arm": "two-stage + openai-compatible-rerank",
+          "questions": 8,
+          "evidence_recall": 0.375,
+          "refusal_rate": 0.5,
+          "citation_support_rate": 1.0,
+          "details": [
+            {
+              "question": "What methodology and specifications were used?",
+              "evidence_found": false,
+              "refused": false,
+              "citation_support": 1.0,
+              "answer_chars": 648,
+              "topic": "protein structure prediction"
+            },
+            {
+              "question": "What does the SI list regarding proteins that fulfilled the computational criteria but were set aside as potentially unreliable after visual inspection?",
+              "evidence_found": false,
+              "refused": true,
+              "citation_support": 0.0,
+              "answer_chars": 236,
+              "topic": "protein structure prediction"
+            },
+            {
+              "question": "What was the new MBC based on the Rose scale referred to as?",
+              "evidence_found": true,
+              "refused": false,
+              "citation_support": 1.0,
+              "answer_chars": 128,
+              "topic": "protein structure prediction"
+            },
+            {
+              "question": "What could each stage be indexed with?",
+              "evidence_found": true,
+              "refused": false,
+              "citation_support": 1.0,
+              "answer_chars": 32,
+              "topic": "protein structure prediction"
+            },
+            {
+              "question": "What does the lattice spacing of 0.61 Å enable?",
+              "evidence_found": false,
+              "refused": true,
+              "citation_support": 1.0,
+              "answer_chars": 402,
+              "topic": "protein structure prediction"
+            },
+            {
+              "question": "What tool was used to extract the 2000 bp genomic sequences upstream of the transcription start sites?",
+              "evidence_found": false,
+              "refused": true,
+              "citation_support": 0.0,
+              "answer_chars": 203,
+              "topic": "protein structure prediction"
+            },
+            {
+              "question": "How many structure-based features did the feature vector include?",
+              "evidence_found": false,
+              "refused": true,
+              "citation_support": 1.0,
+              "answer_chars": 387,
+              "topic": "protein structure prediction"
+            },
+            {
+              "question": "What was this era inherently constrained by, rendering it ineffective for remote homologs?",
+              "evidence_found": true,
+              "refused": false,
+              "citation_support": 1.0,
+              "answer_chars": 80,
+              "topic": "protein structure prediction"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "results": [
+    {
+      "arm": "abstract-only (dense)",
+      "topics": 2,
+      "questions": 16,
+      "evidence_recall": 0.0,
+      "refusal_rate": 0.9375,
+      "citation_support_rate": 0.375,
+      "details": [
+        {
+          "question": "What operation has a high computational cost?",
+          "evidence_found": false,
+          "refused": true,
+          "citation_support": 0.0,
+          "answer_chars": 158,
+          "topic": "graph neural network"
+        },
+        {
+          "question": "What does the transformation become if we choose f(·) as the identity function?",
+          "evidence_found": false,
+          "refused": true,
+          "citation_support": 0.0,
+          "answer_chars": 270,
+          "topic": "graph neural network"
+        },
+        {
+          "question": "What is the paper about?",
+          "evidence_found": false,
+          "refused": true,
+          "citation_support": 1.0,
+          "answer_chars": 406,
+          "topic": "graph neural network"
+        },
+        {
+          "question": "What is the small-sized weight matrix referred to as in the convolutional operation?",
+          "evidence_found": false,
+          "refused": true,
+          "citation_support": 0.0,
+          "answer_chars": 435,
+          "topic": "graph neural network"
+        },
+        {
+          "question": "What did we validate our search by matching?",
+          "evidence_found": false,
+          "refused": true,
+          "citation_support": 0.0,
+          "answer_chars": 257,
+          "topic": "graph neural network"
+        },
+        {
+          "question": "What did the three-class model maintain in the external validation cohort?",
+          "evidence_found": false,
+          "refused": true,
+          "citation_support": 0.0,
+          "answer_chars": 192,
+          "topic": "graph neural network"
+        },
+        {
+          "question": "What is there a clear distinction between?",
+          "evidence_found": false,
+          "refused": true,
+          "citation_support": 1.0,
+          "answer_chars": 898,
+          "topic": "graph neural network"
+        },
+        {
+          "question": "What do we need to find a graph neural network model to analyze the probability of?",
+          "evidence_found": false,
+          "refused": true,
+          "citation_support": 1.0,
+          "answer_chars": 714,
+          "topic": "graph neural network"
+        },
+        {
+          "question": "What methodology and specifications were used?",
+          "evidence_found": false,
+          "refused": false,
+          "citation_support": 1.0,
+          "answer_chars": 1476,
+          "topic": "protein structure prediction"
+        },
+        {
+          "question": "What does the SI list regarding proteins that fulfilled the computational criteria but were set aside as potentially unreliable after visual inspection?",
+          "evidence_found": false,
+          "refused": true,
+          "citation_support": 0.0,
+          "answer_chars": 351,
+          "topic": "protein structure prediction"
+        },
+        {
+          "question": "What was the new MBC based on the Rose scale referred to as?",
+          "evidence_found": false,
+          "refused": true,
+          "citation_support": 0.5,
+          "answer_chars": 388,
+          "topic": "protein structure prediction"
+        },
+        {
+          "question": "What could each stage be indexed with?",
+          "evidence_found": false,
+          "refused": true,
+          "citation_support": 1.0,
+          "answer_chars": 485,
+          "topic": "protein structure prediction"
+        },
+        {
+          "question": "What does the lattice spacing of 0.61 Å enable?",
+          "evidence_found": false,
+          "refused": true,
+          "citation_support": 0.0,
+          "answer_chars": 163,
+          "topic": "protein structure prediction"
+        },
+        {
+          "question": "What tool was used to extract the 2000 bp genomic sequences upstream of the transcription start sites?",
+          "evidence_found": false,
+          "refused": true,
+          "citation_support": 0.0,
+          "answer_chars": 199,
+          "topic": "protein structure prediction"
+        },
+        {
+          "question": "How many structure-based features did the feature vector include?",
+          "evidence_found": false,
+          "refused": true,
+          "citation_support": 0.0,
+          "answer_chars": 179,
+          "topic": "protein structure prediction"
+        },
+        {
+          "question": "What was this era inherently constrained by, rendering it ineffective for remote homologs?",
+          "evidence_found": false,
+          "refused": true,
+          "citation_support": 0.5,
+          "answer_chars": 858,
+          "topic": "protein structure prediction"
+        }
+      ]
+    },
+    {
+      "arm": "two-stage full-text",
+      "topics": 2,
+      "questions": 16,
+      "evidence_recall": 0.25,
+      "refusal_rate": 0.5625,
+      "citation_support_rate": 0.4375,
+      "details": [
+        {
+          "question": "What operation has a high computational cost?",
+          "evidence_found": false,
+          "refused": false,
+          "citation_support": 1.0,
+          "answer_chars": 391,
+          "topic": "graph neural network"
+        },
+        {
+          "question": "What does the transformation become if we choose f(·) as the identity function?",
+          "evidence_found": false,
+          "refused": true,
+          "citation_support": 0.0,
+          "answer_chars": 370,
+          "topic": "graph neural network"
+        },
+        {
+          "question": "What is the paper about?",
+          "evidence_found": false,
+          "refused": false,
+          "citation_support": 0.0,
+          "answer_chars": 701,
+          "topic": "graph neural network"
+        },
+        {
+          "question": "What is the small-sized weight matrix referred to as in the convolutional operation?",
+          "evidence_found": false,
+          "refused": true,
+          "citation_support": 0.0,
+          "answer_chars": 470,
+          "topic": "graph neural network"
+        },
+        {
+          "question": "What did we validate our search by matching?",
+          "evidence_found": false,
+          "refused": true,
+          "citation_support": 0.0,
+          "answer_chars": 281,
+          "topic": "graph neural network"
+        },
+        {
+          "question": "What did the three-class model maintain in the external validation cohort?",
+          "evidence_found": false,
+          "refused": true,
+          "citation_support": 0.0,
+          "answer_chars": 187,
+          "topic": "graph neural network"
+        },
+        {
+          "question": "What is there a clear distinction between?",
+          "evidence_found": false,
+          "refused": true,
+          "citation_support": 0.0,
+          "answer_chars": 109,
+          "topic": "graph neural network"
+        },
+        {
+          "question": "What do we need to find a graph neural network model to analyze the probability of?",
+          "evidence_found": true,
+          "refused": false,
+          "citation_support": 1.0,
+          "answer_chars": 168,
+          "topic": "graph neural network"
+        },
+        {
+          "question": "What methodology and specifications were used?",
+          "evidence_found": false,
+          "refused": false,
+          "citation_support": 1.0,
+          "answer_chars": 627,
+          "topic": "protein structure prediction"
+        },
+        {
+          "question": "What does the SI list regarding proteins that fulfilled the computational criteria but were set aside as potentially unreliable after visual inspection?",
+          "evidence_found": false,
+          "refused": true,
+          "citation_support": 0.0,
+          "answer_chars": 220,
+          "topic": "protein structure prediction"
+        },
+        {
+          "question": "What was the new MBC based on the Rose scale referred to as?",
+          "evidence_found": true,
+          "refused": false,
+          "citation_support": 1.0,
+          "answer_chars": 43,
+          "topic": "protein structure prediction"
+        },
+        {
+          "question": "What could each stage be indexed with?",
+          "evidence_found": true,
+          "refused": false,
+          "citation_support": 1.0,
+          "answer_chars": 31,
+          "topic": "protein structure prediction"
+        },
+        {
+          "question": "What does the lattice spacing of 0.61 Å enable?",
+          "evidence_found": false,
+          "refused": true,
+          "citation_support": 1.0,
+          "answer_chars": 412,
+          "topic": "protein structure prediction"
+        },
+        {
+          "question": "What tool was used to extract the 2000 bp genomic sequences upstream of the transcription start sites?",
+          "evidence_found": false,
+          "refused": true,
+          "citation_support": 0.0,
+          "answer_chars": 198,
+          "topic": "protein structure prediction"
+        },
+        {
+          "question": "How many structure-based features did the feature vector include?",
+          "evidence_found": false,
+          "refused": true,
+          "citation_support": 0.0,
+          "answer_chars": 180,
+          "topic": "protein structure prediction"
+        },
+        {
+          "question": "What was this era inherently constrained by, rendering it ineffective for remote homologs?",
+          "evidence_found": true,
+          "refused": false,
+          "citation_support": 1.0,
+          "answer_chars": 61,
+          "topic": "protein structure prediction"
+        }
+      ]
+    },
+    {
+      "arm": "two-stage + openai-compatible-rerank",
+      "topics": 2,
+      "questions": 16,
+      "evidence_recall": 0.25,
+      "refusal_rate": 0.6875,
+      "citation_support_rate": 0.5625,
+      "details": [
+        {
+          "question": "What operation has a high computational cost?",
+          "evidence_found": false,
+          "refused": false,
+          "citation_support": 1.0,
+          "answer_chars": 184,
+          "topic": "graph neural network"
+        },
+        {
+          "question": "What does the transformation become if we choose f(·) as the identity function?",
+          "evidence_found": false,
+          "refused": true,
+          "citation_support": 0.0,
+          "answer_chars": 459,
+          "topic": "graph neural network"
+        },
+        {
+          "question": "What is the paper about?",
+          "evidence_found": false,
+          "refused": true,
+          "citation_support": 0.0,
+          "answer_chars": 493,
+          "topic": "graph neural network"
+        },
+        {
+          "question": "What is the small-sized weight matrix referred to as in the convolutional operation?",
+          "evidence_found": false,
+          "refused": true,
+          "citation_support": 0.0,
+          "answer_chars": 503,
+          "topic": "graph neural network"
+        },
+        {
+          "question": "What did we validate our search by matching?",
+          "evidence_found": false,
+          "refused": true,
+          "citation_support": 0.0,
+          "answer_chars": 428,
+          "topic": "graph neural network"
+        },
+        {
+          "question": "What did the three-class model maintain in the external validation cohort?",
+          "evidence_found": false,
+          "refused": true,
+          "citation_support": 0.0,
+          "answer_chars": 171,
+          "topic": "graph neural network"
+        },
+        {
+          "question": "What is there a clear distinction between?",
+          "evidence_found": false,
+          "refused": true,
+          "citation_support": 1.0,
+          "answer_chars": 344,
+          "topic": "graph neural network"
+        },
+        {
+          "question": "What do we need to find a graph neural network model to analyze the probability of?",
+          "evidence_found": true,
+          "refused": true,
+          "citation_support": 1.0,
+          "answer_chars": 97,
+          "topic": "graph neural network"
+        },
+        {
+          "question": "What methodology and specifications were used?",
+          "evidence_found": false,
+          "refused": false,
+          "citation_support": 1.0,
+          "answer_chars": 648,
+          "topic": "protein structure prediction"
+        },
+        {
+          "question": "What does the SI list regarding proteins that fulfilled the computational criteria but were set aside as potentially unreliable after visual inspection?",
+          "evidence_found": false,
+          "refused": true,
+          "citation_support": 0.0,
+          "answer_chars": 236,
+          "topic": "protein structure prediction"
+        },
+        {
+          "question": "What was the new MBC based on the Rose scale referred to as?",
+          "evidence_found": true,
+          "refused": false,
+          "citation_support": 1.0,
+          "answer_chars": 128,
+          "topic": "protein structure prediction"
+        },
+        {
+          "question": "What could each stage be indexed with?",
+          "evidence_found": true,
+          "refused": false,
+          "citation_support": 1.0,
+          "answer_chars": 32,
+          "topic": "protein structure prediction"
+        },
+        {
+          "question": "What does the lattice spacing of 0.61 Å enable?",
+          "evidence_found": false,
+          "refused": true,
+          "citation_support": 1.0,
+          "answer_chars": 402,
+          "topic": "protein structure prediction"
+        },
+        {
+          "question": "What tool was used to extract the 2000 bp genomic sequences upstream of the transcription start sites?",
+          "evidence_found": false,
+          "refused": true,
+          "citation_support": 0.0,
+          "answer_chars": 203,
+          "topic": "protein structure prediction"
+        },
+        {
+          "question": "How many structure-based features did the feature vector include?",
+          "evidence_found": false,
+          "refused": true,
+          "citation_support": 1.0,
+          "answer_chars": 387,
+          "topic": "protein structure prediction"
+        },
+        {
+          "question": "What was this era inherently constrained by, rendering it ineffective for remote homologs?",
+          "evidence_found": true,
+          "refused": false,
+          "citation_support": 1.0,
+          "answer_chars": 80,
+          "topic": "protein structure prediction"
+        }
+      ]
+    }
+  ]
+}

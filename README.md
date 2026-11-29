@@ -118,13 +118,34 @@ BM25 略胜。词法查询本来就是它的主场。
 
 **重排（`BAAI/bge-reranker-v2-m3` 交叉编码器）把 evidence_recall 从 0.125 提到 0.375，三个指标同时改善。** 原因很直接：向量检索把 query 和段落**分开**编码，分不清「共享词汇」和「真的回答问题」；交叉编码器**一起读**，能把前者拒掉。
 
-三个指标单调改善（0.000 → 0.125 → 0.375、0.875 → 0.750 → 0.625、0.4167 → 0.6667 → 0.8333），说明**每个组件都在贡献**，没有凑数的部分。
+三个指标单调改善（0.000 → 0.125 → 0.375、0.875 → 0.750 → 0.625、0.4167 → 0.6667 → 0.8333），说明**每个组件都在贡献**，没有凑数的部分。（这是 n=8 的快照，扩到 16 题后单调性不再成立，见下一节。）
 
 诚实说明：`evidence_recall` 用严格子串匹配（前 120 字符），chunk 边界切分、或返回了相关但不同的段落都会判为 miss，所以这个数字**偏保守**。
 
 复现：
 
     python eval/fulltext_eval.py --topic graph-neural-network --papers 6 --questions 8 --out eval/metrics_fulltext.json
+
+### 5b. 扩到两个主题之后（n=16，含重排）
+
+W10 给评测加了 `--topics`，于是把同一套实验扩到两个主题重跑（每主题每源 6 篇、每主题 8 题，`RERANK_PROVIDER=openai`）：
+
+| 方案 | evidence_recall | refusal_rate | citation_support |
+| --- | --- | --- | --- |
+| 仅摘要（dense） | 0.000 | 0.9375 | 0.3750 |
+| 两级全文 | 0.250 | 0.5625 | 0.4375 |
+| 两级全文 + 交叉编码器重排 | 0.250 | 0.6875 | 0.5625 |
+
+**这组数字没有复现 n=8 的三指标单调上升，如实说：**
+
+- evidence_recall：重排这次没有带来提升（0.250 → 0.250），n=8 时的 0.125 → 0.375 更可能是小样本噪声。
+- citation_support：仍然单调上升（0.375 → 0.4375 → 0.5625），是重排最稳的收益。
+- refusal_rate：重排后反而升高（0.5625 → 0.6875），和支持率上升是同一件事的两面——重排把弱证据筛掉，模型更常拒答，但一旦作答就更可靠。
+
+更稳的结论因此变成：**全文是主要收益来源（0.000 → 0.250），重排改善的是引用质量，不是命中率。** 16 题仍不足以做显著性判断，这是当前的诚实边界。原始结果见 `eval/metrics_fulltext_multitopic.json`。
+
+    python eval/fulltext_eval.py --topics "graph neural network,protein structure prediction" \
+        --papers 6 --questions 8 --cache-dir .cache/pdf-eval --out eval/metrics_fulltext_multitopic.json
 
 ### 6. 冷启动优化：串行嵌入 -> 4 路并行
 
@@ -173,7 +194,7 @@ BM25 略胜。词法查询本来就是它的主场。
 
 真实语料上的一次端到端验证（hashing 嵌入、每源 5 篇、三个源在线）：建库 13.25 s（15 篇 / 61 chunk），新进程读盘 **0.01 s**，`timings.index_cache=hit`，没有发出任何检索请求。
 
-默认关闭（测试和 CI 不该继承上一次的语料），`scripts/serve.py` 本地启动时默认打开；部署到无状态平台要么挂持久卷，要么别开。全文 chunk 不进这个包——PDF 有独立的磁盘缓存，重建只需要重新分块和嵌入。
+默认关闭（测试和 CI 不该继承上一次的语料），`scripts/serve.py` 本地启动时默认打开；部署到无状态平台要么挂持久卷，要么别开。全文索引单独存一个 `-fulltext-<篇数>` 的变体包（它比摘要索引大一个数量级），所以全文模式下重启也不用重新分块和嵌入——否则最贵的那一段等于没缓存。
 
 #### C. 查询向量缓存：重复问题不再付一次网络往返
 
@@ -181,8 +202,25 @@ BM25 略胜。词法查询本来就是它的主场。
 
 命中情况在 `/api/health` 的 `embedder_cache` 里可查（hits / misses / evictions / hit_rate），`/api/ask` 的 `timings.index_cache` 会显示 `hit` / `miss` / `off` / `write-failed`。
 
+#### D. 实测：冷启动 20.0 s -> 热启动 2.3 s（bge-m3 + 重排，全文模式）
+
+`python scripts/bench_coldstart.py --retriever fulltext --repeat 2`，同一主题、同一中文问题：
+
+| 场景 | 总耗时 | 建索引 | 其中全文索引 | 生成 |
+| --- | --- | --- | --- | --- |
+| 冷启动（缓存 miss） | 20.02 s | 18.22 s | 4.19 s | 1.80 s |
+| 新进程热启动（缓存 hit） | **2.33 s** | **0.11 s** | 0.10 s | 2.22 s |
+| 同进程再问一次 | 1.46 s | 0 | 0 | 1.46 s |
+
+建索引这一段是 **165×**；端到端只有 **8.6×**，因为瓶颈换成了 LLM 生成。
+
+另一次冷启动里全文下载花了 **74.05 s**（arXiv 网络波动），是嵌入（4.46 s）的 16 倍——所以 PDF 磁盘缓存和索引缓存同样重要，只做其中一个，冷启动仍然会被另一半拖死。
+
+**复测时抓到一个真 bug**：bge-m3 的维度要等第一次响应才知道（`dim=0`），而缓存指纹里含 dim，于是**保存时写 `...|1024`、读取时找 `...|0`，热启动永远 miss**，而且不报错——和当年跨语言静默失败是同一类问题。修法是在服务启动时冻结指纹，并补回归测试（`LateDimEmbedder`：维度延迟出现）。离线测试抓不到它，因为 hashing 嵌入器的维度是构造时就固定的；这个 bug 只有接上真嵌入器才暴露。
+
 复现：
 
+    python scripts/bench_coldstart.py --retriever fulltext --repeat 2
     python scripts/bench_sources.py --queries 3 --limit 8 --out metrics_sources_concurrency.json
     python eval/fulltext_eval.py --topics "graph neural network,protein structure prediction" \
         --papers 6 --questions 8 --out eval/metrics_fulltext.json
@@ -236,7 +274,7 @@ BM25 略胜。词法查询本来就是它的主场。
 ## 已知限制
 
 - 全文只覆盖 arXiv 与 PMC 开放获取子集，其余记录仍是摘要级
-- 评测标签偏简单（标题译中文 / 关键词查询）；英文关键词模式下 Recall@5 已饱和，区分度主要来自 R@1 与 MRR；全文客观评测当前约 8 题/主题，多主题聚合已支持但样本仍小
+- 评测标签偏简单（标题译中文 / 关键词查询）；英文关键词模式下 Recall@5 已饱和，区分度主要来自 R@1 与 MRR；全文客观评测已扩到 2 主题 16 题，但扩样后重排的 evidence_recall 收益未复现，样本量仍不足以做显著性判断
 - 裁判与生成同源（deepseek-flash），负对照只做了部分缓解，不能完全排除自我偏好
 - dense 首次查询仍要一次 embedding API 调用（约 200 ms），缓存只对重复问题生效；缓存存在进程内存里，重启即失效
 - 三源已并发，但下限由最慢源决定；没有做单飞，同一主题的并发首问会各建一次索引
@@ -300,7 +338,7 @@ BM25 略胜。词法查询本来就是它的主场。
 
 ## 单元测试
 
-    python -m unittest discover -s tests   # 173 passed
+    python -m unittest discover -s tests   # 177 passed
 
 全部离线可跑，不需要 API key（靠 ScriptedClient + 假数据源）。覆盖：三个源解析器、去重合并、分块、哈希嵌入、向量检索与持久化、BM25、零分词重叠过滤、引用解析、prompt 组装、RAG 流程、裁判判定、API 端点与语料缓存、嵌入/下载/检索并发、查询向量缓存、索引落盘的四类失效、评测聚合与分阶段计时。CI 在 Python 3.11 / 3.13 上各跑一遍，并额外做一次起服务 + 探活。
 
