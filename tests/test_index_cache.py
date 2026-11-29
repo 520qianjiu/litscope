@@ -220,5 +220,117 @@ class TestServiceIntegration(unittest.TestCase):
             self.assertEqual(body['index_cache']['ttl_hours'], 168)
 
 
+class CountingLoader:
+    def __init__(self, fail=False):
+        self.calls = 0
+        self.fail = fail
+
+    def __call__(self, papers, cache_dir=None):
+        from app.fulltext import FullText, Section
+
+        self.calls += 1
+        if self.fail:
+            raise AssertionError('full text loader must not run on a cache hit')
+        return {paper.uid: FullText(source_id=paper.source_id, sections=[
+            Section(name='METHODS', text='We compare three baselines on two datasets.'),
+            Section(name='RESULTS', text='The model improves accuracy by four points.')])
+            for paper in papers}
+
+
+class TestFulltextPersistence(unittest.TestCase):
+    """Full text is ~20x the abstract index; warm starts must not re-embed it."""
+
+    def make_service(self, loader, cache_dir):
+        from app.api.service import CorpusService
+        from app.llm import ScriptedClient
+
+        return CorpusService(llm=ScriptedClient(['Answer [1].']),
+                             embedder=HashingEmbedder(dim=64),
+                             source_factory=lambda names: [FakeSource()],
+                             retriever='fulltext', fulltext_loader=loader,
+                             index_cache=cache_dir)
+
+    def test_warm_start_restores_the_fulltext_index_without_the_loader(self):
+        with tempfile.TemporaryDirectory() as cache_dir:
+            loader = CountingLoader()
+            first = self.make_service(loader, cache_dir).corpus('gnn')
+            self.assertEqual(loader.calls, 1)
+            self.assertGreater(len(first['fulltext_store']), 0)
+            self.assertFalse(first['fulltext'].get('cached'))
+
+            warm = self.make_service(CountingLoader(fail=True), cache_dir).corpus('gnn')
+            self.assertEqual(warm['timings']['fulltext_cache'], 'hit')
+            self.assertTrue(warm['fulltext']['cached'])
+            self.assertEqual(len(warm['fulltext_store']), len(first['fulltext_store']))
+            self.assertEqual(warm['fulltext']['chunks'], first['fulltext']['chunks'])
+            self.assertEqual(warm['fulltext']['with_fulltext'],
+                             first['fulltext']['with_fulltext'])
+
+    def test_changing_the_fulltext_cap_invalidates_the_variant(self):
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as cache_dir:
+            with mock.patch('app.api.service.FULLTEXT_PAPERS', 2):
+                self.make_service(CountingLoader(), cache_dir).corpus('gnn')
+            loader = CountingLoader()
+            with mock.patch('app.api.service.FULLTEXT_PAPERS', 1):
+                entry = self.make_service(loader, cache_dir).corpus('gnn')
+            self.assertEqual(loader.calls, 1, 'a different cap must rebuild, not reuse')
+            self.assertNotIn('fulltext_cache', entry['timings'])
+
+    def test_abstract_only_mode_never_writes_the_fulltext_variant(self):
+        from app.api.service import CorpusService
+        from app.llm import ScriptedClient
+
+        with tempfile.TemporaryDirectory() as cache_dir:
+            service = CorpusService(llm=ScriptedClient(['x [1].']),
+                                    embedder=HashingEmbedder(dim=64),
+                                    source_factory=lambda names: [FakeSource()],
+                                    retriever='bm25', index_cache=cache_dir)
+            service.corpus('gnn')
+            names = os.listdir(cache_dir)
+            self.assertEqual(len(names), 1)
+            self.assertFalse(any('-fulltext-' in name for name in names))
+
+
+class LateDimEmbedder(HashingEmbedder):
+    """Mimics bge-m3: the dimension is only known after the first response.
+
+    Regression guard for a real miss I caught on the live service -- the tag used to
+    be computed lazily, so the writer saved under 'remote||64' while the reader
+    looked for 'remote||0' and every warm start silently rebuilt.
+    """
+
+    name = 'remote'
+
+    def __init__(self):
+        super().__init__(dim=64)
+        self.dim = 0
+
+    def embed(self, texts):
+        self.dim = 64  # discovered on the first response, like bge-m3's 1024
+        return super().embed(texts)
+
+
+class TestLateDimEmbedder(unittest.TestCase):
+    def test_warm_start_still_hits_when_dim_is_discovered_late(self):
+        from app.api.service import CorpusService
+        from app.llm import ScriptedClient
+
+        with tempfile.TemporaryDirectory() as cache_dir:
+            service = CorpusService(llm=ScriptedClient(['a [1].']), embedder=LateDimEmbedder(),
+                                    source_factory=lambda names: [FakeSource()],
+                                    index_cache=cache_dir)
+            first = service.corpus('gnn')
+            self.assertEqual(first['timings']['index_cache'], 'miss')
+
+            restarted = CorpusService(llm=ScriptedClient(['a [1].']), embedder=LateDimEmbedder(),
+                                      source_factory=lambda names: [FakeSource()],
+                                      index_cache=cache_dir)
+            second = restarted.corpus('gnn')
+            self.assertEqual(second['timings']['index_cache'], 'hit')
+            self.assertEqual(len(second['store']), len(first['store']))
+
+
 if __name__ == '__main__':
     unittest.main()

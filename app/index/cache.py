@@ -116,11 +116,18 @@ def _write_archive(path: Path, key: str, papers: List[Paper], records: List[dict
                 pass
 
 
+def _path(directory: str, key: str, variant: str = '') -> Path:
+    """One archive per (key, variant). ``variant`` keeps the abstract and full-text
+    indexes of the same corpus in separate files instead of one giant archive."""
+    suffix = '-' + variant if variant else ''
+    return Path(directory) / (key + suffix + '.zip')
+
+
 def save_corpus(directory: str, key: str, papers: Sequence[Paper],
-                store: VectorStore, tag: str) -> Optional[Path]:
+                store: VectorStore, tag: str, variant: str = '') -> Optional[Path]:
     if not directory:
         return None
-    target = Path(directory) / (key + '.zip')
+    target = _path(directory, key, variant)
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
         _write_archive(target, key, list(papers), store.records,
@@ -145,10 +152,11 @@ def _parse_papers(rows) -> List[Paper]:
 
 def load_corpus(directory: str, key: str, tag: str = '',
                 ttl_hours: float = DEFAULT_TTL_HOURS,
-                embedder_dim: int = 0) -> Optional[CachedCorpus]:
+                embedder_dim: int = 0,
+                variant: str = '') -> Optional[CachedCorpus]:
     if not directory:
         return None
-    path = Path(directory) / (key + '.zip')
+    path = _path(directory, key, variant)
     if not path.is_file():
         return None
     try:
@@ -192,7 +200,8 @@ def clear(directory: str, key: str = '') -> int:
         return 0
     base = Path(directory)
     removed = 0
-    for path in base.glob((key or '*') + '.zip'):
+    # key + '*' also removes the '-fulltext' variant of the same corpus.
+    for path in base.glob((key or '*') + '*.zip'):
         try:
             path.unlink()
             removed += 1

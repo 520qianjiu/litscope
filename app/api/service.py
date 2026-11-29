@@ -92,6 +92,10 @@ class CorpusService:
         # Dense retrieval pays one remote round-trip per query. Repeat questions are
         # common (UI retries, retriever switches, eval loops), so cache those vectors.
         self.embedder = with_query_cache(self.embedder)
+        # Freeze the identity at startup: a remote embedder's dim is 0 until the first
+        # response arrives, so computing it later would save under '...|1024' and look
+        # up under '...|0', silently turning every warm start into a miss.
+        self._embedder_tag = embedder_tag(self.embedder)
         self.source_factory = source_factory or build_sources
         self.default_retriever = retriever
         self.cache: Dict[str, dict] = {}
@@ -171,8 +175,9 @@ class CorpusService:
             self.index_cache_stats['misses'] += 1
             return None
         self.index_cache_stats['hits'] += 1
-        return {
+        entry = {
             'topic': topic,
+            'per_source': per_source,
             'papers': loaded.papers,
             'store': loaded.store,
             'errors': [],
@@ -185,6 +190,39 @@ class CorpusService:
             'timings': {'sources': 0.0, 'abstract_index': 0.0,
                         'index_cache_load': round(time.monotonic() - started, 2),
                         'index_cache': 'hit'},
+        }
+        if self.wants_fulltext():
+            # The full-text index is persisted separately (it is ~20x bigger), so a
+            # warm start does not have to re-chunk and re-embed 1500 passages.
+            began = time.monotonic()
+            cached = load_corpus(self.index_cache, self._disk_key(topic, per_source, chosen),
+                                 tag=self._cache_tag(), ttl_hours=self.index_cache_ttl,
+                                 embedder_dim=getattr(self.embedder, 'dim', 0) or 0,
+                                 variant=self._fulltext_variant())
+            if cached is not None:
+                entry['fulltext_store'] = cached.store
+                entry['fulltext'] = self._fulltext_summary(cached.store, len(loaded.papers))
+                entry['timings']['fulltext_index'] = round(time.monotonic() - began, 2)
+                entry['timings']['fulltext_cache'] = 'hit'
+        return entry
+
+    def _fulltext_variant(self) -> str:
+        # The number of papers that get a full text is part of the index identity:
+        # raising the cap must not silently reuse an index built at the old cap.
+        return 'fulltext-' + str(FULLTEXT_PAPERS)
+
+    @staticmethod
+    def _fulltext_summary(store, total_papers: int = 0) -> dict:
+        records = store.records
+        with_fulltext = len({record.get('paper_uid') for record in records})
+        return {
+            'papers': total_papers or with_fulltext,
+            'with_fulltext': with_fulltext,
+            'chunks': len(records),
+            'sections': len({record.get('section') for record in records
+                             if record.get('section')}),
+            'error': '',
+            'cached': True,
         }
 
     def _build_corpus(self, topic: str, per_source: int, chosen: List[str],
@@ -201,6 +239,7 @@ class CorpusService:
         indexed = time.monotonic()
         entry = {
             'topic': topic,
+            'per_source': per_source,
             'papers': papers,
             'store': store,
             'errors': errors,
@@ -218,7 +257,7 @@ class CorpusService:
         return entry
 
     def _cache_tag(self) -> str:
-        return embedder_tag(self.embedder)
+        return self._embedder_tag
 
     def _disk_key(self, topic: str, per_source: int, chosen: List[str]) -> str:
         return corpus_key(topic, per_source, chosen, self._cache_tag())
@@ -245,6 +284,8 @@ class CorpusService:
     def load_fulltext(self, entry: dict) -> dict:
         """Fetch bodies for the corpus and index them. Never raises: a topic where no
         full text is available simply keeps using the abstract index."""
+        if entry.get('fulltext_store') is not None and entry.get('fulltext'):
+            return entry['fulltext']
         papers = entry['papers']
         timings = entry.setdefault('timings', {})
         summary = {'papers': len(papers), 'with_fulltext': 0, 'chunks': 0, 'error': ''}
@@ -278,6 +319,20 @@ class CorpusService:
         entry['fulltext_store'] = store if len(store) else None
         summary['chunks'] = stats['chunks']
         summary['sections'] = len(stats['sections'])
+        if self.index_cache and entry['fulltext_store'] is not None:
+            # Persist it too: this index is the expensive half of a cold start.
+            began = time.monotonic()
+            saved = save_corpus(self.index_cache,
+                                self._disk_key(entry['topic'], entry.get('per_source', 8),
+                                               list(entry.get('sources') or DEFAULT_SOURCES)),
+                                papers, store, self._cache_tag(),
+                                variant=self._fulltext_variant())
+            timings['index_cache_save'] = round(
+                timings.get('index_cache_save', 0.0) + time.monotonic() - began, 2)
+            if saved is not None:
+                self.index_cache_stats['writes'] += 1
+            else:
+                self.index_cache_stats['errors'] += 1
         return summary
 
     def base_retriever_for(self, entry: dict, kind: str):
