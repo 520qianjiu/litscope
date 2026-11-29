@@ -33,6 +33,10 @@ class VectorStore:
     def records(self) -> List[Dict]:
         return list(self._records)
 
+    @property
+    def vectors(self) -> List[List[float]]:
+        return list(self._vectors)
+
     def add(self, vectors: Iterable[Sequence[float]], records: Iterable[Dict]) -> int:
         added = 0
         for vector, record in zip(vectors, records):

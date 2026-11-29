@@ -8,8 +8,14 @@ import uvicorn
 
 
 def main() -> None:
+    # The local server defaults the on-disk index cache on: a restart should not
+    # re-embed a corpus that was already built. Set LITSCOPE_INDEX_CACHE=0 to disable.
+    os.environ.setdefault('LITSCOPE_INDEX_CACHE', '1')
     host = os.environ.get('HOST') or '0.0.0.0'
-    port = int(os.environ.get('PORT') or 8000)
+    try:
+        port = int(os.environ.get('PORT') or 8000)
+    except ValueError:
+        port = 8000
     print('LitScope serving on ' + host + ':' + str(port), flush=True)
     uvicorn.run('app.api.app:app', host=host, port=port, log_level='info')
 

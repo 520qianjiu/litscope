@@ -121,38 +121,22 @@ def run_arm(name, retriever, questions, llm, top_k, judge):
     }
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description='Abstract vs full-text quantified comparison')
-    parser.add_argument('--topic', default='graph neural network')
-    parser.add_argument('--papers', type=int, default=6)
-    parser.add_argument('--questions', type=int, default=6)
-    parser.add_argument('--top-k', type=int, default=5)
-    parser.add_argument('--candidates', type=int, default=4)
-    parser.add_argument('--seed', type=int, default=7)
-    parser.add_argument('--cache-dir', default='')
-    parser.add_argument('--rerank-candidates', type=int, default=20)
-    parser.add_argument('--out', default='metrics_fulltext.json')
-    args = parser.parse_args(argv)
+def evaluate_topic(topic, args, llm, rng, audit_answer):
+    """Run the full three-arm comparison for one topic. Returns None if unusable."""
+    from app.sources.pool import search_sources
 
-    from eval.judge import audit_answer
-    llm = build_llm()
-    rng = random.Random(args.seed)
-
-    pooled = []
-    for source in build_sources(['arxiv', 'crossref', 'pubmed']):
-        try:
-            pooled.extend(source.search(args.topic, args.papers))
-        except Exception as exc:
-            print('[source] %s failed: %r' % (source.name, exc), file=sys.stderr)
-    papers = dedupe(pooled)
-    print('[corpus] %d papers' % len(papers), file=sys.stderr)
+    pool = search_sources(build_sources(['arxiv', 'crossref', 'pubmed']), topic, args.papers)
+    for item in pool.errors:
+        print('[source] %s failed: %s' % (item['source'], item['error']), file=sys.stderr)
+    papers = dedupe(pool.papers)
+    print('[corpus] %s: %d papers' % (topic, len(papers)), file=sys.stderr)
 
     fulltexts = load_many(papers, cache_dir=args.cache_dir or None)
     usable = [p for p in papers if fulltexts[p.uid].ok]
     print('[fulltext] %d/%d papers usable' % (len(usable), len(papers)), file=sys.stderr)
     if not usable:
-        print('no full text for this topic; nothing to compare', file=sys.stderr)
-        return 2
+        print('no full text for %r; skipping' % topic, file=sys.stderr)
+        return None
 
     embedder = build_embedder()
     abstract_store = build_index(papers, embedder)
@@ -179,8 +163,8 @@ def main(argv=None):
               file=sys.stderr)
 
     if not questions:
-        print('could not build questions', file=sys.stderr)
-        return 2
+        print('could not build questions for %r' % topic, file=sys.stderr)
+        return None
 
     abstract_arm = run_arm('abstract-only (dense)',
                            DenseRetriever(abstract_store, embedder, name='abstract-dense'),
@@ -197,20 +181,87 @@ def main(argv=None):
         arms.append(run_arm('two-stage + ' + reranker.name, reranked, questions,
                             llm, args.top_k, audit_answer))
 
-    report = {'topic': args.topic, 'corpus_papers': len(papers),
-              'papers_with_fulltext': len(usable), 'abstract_chunks': len(abstract_store),
-              'fulltext_chunks': stats['chunks'], 'questions': questions,
-              'reranker': reranker.name if 'reranker' in dir() else 'noop',
-              'results': arms}
+    for arm in arms:
+        for detail in arm['details']:
+            detail['topic'] = topic
+    return {'topic': topic, 'corpus_papers': len(papers), 'papers_with_fulltext': len(usable),
+            'abstract_chunks': len(abstract_store), 'fulltext_chunks': stats['chunks'],
+            'questions': questions, 'reranker': reranker.name, 'results': arms}
+
+
+def summarize(rows):
+    """Aggregate per-topic arms into one row per arm, weighted by question count."""
+    details = [detail for row in rows for detail in row['details']]
+    total = max(1, len(details))
+    supports = [detail['citation_support'] for detail in details
+                if isinstance(detail.get('citation_support'), (int, float))]
+    return {
+        'arm': rows[0]['arm'],
+        'topics': len(rows),
+        'questions': len(details),
+        'evidence_recall': round(sum(1 for d in details if d['evidence_found']) / total, 4),
+        'refusal_rate': round(sum(1 for d in details if d['refused']) / total, 4),
+        'citation_support_rate': round(sum(supports) / len(supports), 4) if supports else 0.0,
+        'details': details,
+    }
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description='Abstract vs full-text quantified comparison')
+    parser.add_argument('--topic', default='graph neural network')
+    parser.add_argument('--topics', default='',
+                        help='comma-separated topics; overrides --topic and aggregates the arms')
+    parser.add_argument('--papers', type=int, default=6)
+    parser.add_argument('--questions', type=int, default=6,
+                        help='questions per topic')
+    parser.add_argument('--top-k', type=int, default=5)
+    parser.add_argument('--candidates', type=int, default=4)
+    parser.add_argument('--seed', type=int, default=7)
+    parser.add_argument('--cache-dir', default='')
+    parser.add_argument('--rerank-candidates', type=int, default=20)
+    parser.add_argument('--out', default='metrics_fulltext.json')
+    args = parser.parse_args(argv)
+
+    from eval.judge import audit_answer
+
+    topics = [name.strip() for name in (args.topics or '').split(',') if name.strip()]
+    if not topics:
+        topics = [args.topic]
+
+    llm = build_llm()
+    rng = random.Random(args.seed)
+
+    per_topic = []
+    for topic in topics:
+        report = evaluate_topic(topic, args, llm, rng, audit_answer)
+        if report:
+            per_topic.append(report)
+    if not per_topic:
+        print('no topic produced a usable evaluation', file=sys.stderr)
+        return 2
+
+    arms = []
+    for name in [row['arm'] for row in per_topic[0]['results']]:
+        rows = [topic_arm for report in per_topic for topic_arm in report['results']
+                if topic_arm['arm'] == name]
+        arms.append(summarize(rows))
+
+    report = {'topics': [entry['topic'] for entry in per_topic],
+              'config': {'papers_per_topic': args.papers, 'questions_per_topic': args.questions,
+                         'top_k': args.top_k, 'candidates': args.candidates,
+                         'seed': args.seed},
+              'per_topic': per_topic, 'results': arms}
     Path(args.out).write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
 
-    header = '%-24s %-16s %-14s %s' % ('arm', 'evidence_recall', 'refusal_rate', 'citation_support')
+    header = '%-26s %-4s %-4s %-16s %-14s %s' % (
+        'arm', 'top', 'n', 'evidence_recall', 'refusal_rate', 'citation_support')
     print('')
     print(header)
     print('-' * len(header))
     for row in report['results']:
-        print('%-24s %-16s %-14s %s' % (row['arm'], row['evidence_recall'],
-                                        row['refusal_rate'], row['citation_support_rate']))
+        print('%-26s %-4d %-4d %-16s %-14s %s' % (
+            row['arm'], row['topics'], row['questions'], row['evidence_recall'],
+            row['refusal_rate'], row['citation_support_rate']))
     print('')
     print('written to ' + args.out)
     return 0

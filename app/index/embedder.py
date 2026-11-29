@@ -2,8 +2,10 @@ import hashlib
 import json
 import math
 import os
+import threading
 import time
 import urllib.request
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from typing import List, Sequence
 
@@ -12,6 +14,7 @@ from ..config import HTTP_TIMEOUT
 DEFAULT_HASHING_DIM = 256
 DEFAULT_HASHING_NGRAM = 3
 DEFAULT_EMBEDDING_CONCURRENCY = 4
+DEFAULT_QUERY_CACHE_SIZE = 256
 
 
 def _as_int(name: str, default: int) -> int:
@@ -26,6 +29,18 @@ def _as_int(name: str, default: int) -> int:
     except (TypeError, ValueError):
         return default
     return value if value > 0 else default
+
+
+def _as_count(name: str, default: int) -> int:
+    """Like _as_int but 0 is a meaningful value ('disable this cache'), not garbage."""
+    raw = (os.environ.get(name) or '').strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        return default
+    return max(0, value)
 
 
 class Embedder:
@@ -137,6 +152,81 @@ class OpenAICompatEmbedder(Embedder):
                     time.sleep(1.5 * (attempt + 1))
         raise RuntimeError('embedding request failed after %d attempts: %s'
                            % (attempts, last_error))
+
+
+class QueryCacheEmbedder(Embedder):
+    """LRU cache in front of a remote embedder, for single-query vectors only.
+
+    Index building embeds thousands of chunks exactly once, so caching there buys
+    nothing. Queries are different: the same question is asked repeatedly (retry
+    after a timeout, switching retriever in the UI, an eval loop over retrievers),
+    and each miss costs a network round-trip of roughly 200 ms. Batch calls are
+    passed straight through -- they are cold by construction.
+    """
+
+    def __init__(self, inner: Embedder, size: int = DEFAULT_QUERY_CACHE_SIZE):
+        self.inner = inner
+        self.size = max(0, int(size))
+        self._lock = threading.Lock()
+        self._cache = OrderedDict()
+        self.hits = 0
+        self.misses = 0
+        self.evictions = 0
+
+    @property
+    def name(self) -> str:
+        return self.inner.name
+
+    @property
+    def dim(self) -> int:
+        return self.inner.dim
+
+    def embed(self, texts: Sequence[str]) -> List[List[float]]:
+        return self.inner.embed(texts)
+
+    def embed_one(self, text: str) -> List[float]:
+        if self.size <= 0:
+            return self.inner.embed_one(text)
+        key = text if isinstance(text, str) else str(text)
+        with self._lock:
+            cached = self._cache.get(key)
+            if cached is not None:
+                self._cache.move_to_end(key)
+                self.hits += 1
+                return list(cached)
+        vector = self.inner.embed_one(text)
+        with self._lock:
+            self.misses += 1
+            if len(self._cache) >= self.size:
+                self._cache.popitem(last=False)
+                self.evictions += 1
+            self._cache[key] = list(vector)
+        return vector
+
+    def stats(self) -> dict:
+        with self._lock:
+            total = self.hits + self.misses
+            return {
+                'size': self.size,
+                'entries': len(self._cache),
+                'hits': self.hits,
+                'misses': self.misses,
+                'evictions': self.evictions,
+                'hit_rate': round(self.hits / total, 3) if total else 0.0,
+            }
+
+
+def with_query_cache(embedder: Embedder, size: int = None) -> Embedder:
+    """Wrap an embedder with the query cache, unless it is already wrapped.
+
+    EMBEDDING_QUERY_CACHE=0 disables it; a malformed value keeps the default so a
+    typo cannot silently turn caching off (or take the service down).
+    """
+    if isinstance(embedder, QueryCacheEmbedder):
+        return embedder
+    if size is None:
+        size = _as_count('EMBEDDING_QUERY_CACHE', DEFAULT_QUERY_CACHE_SIZE)
+    return embedder if size <= 0 else QueryCacheEmbedder(embedder, size)
 
 
 def build_embedder(name: str = '') -> Embedder:

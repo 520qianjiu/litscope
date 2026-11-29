@@ -5,99 +5,278 @@
 <meta name='viewport' content='width=device-width, initial-scale=1'>
 <title>LitScope</title>
 <style>
-  :root { color-scheme: dark; }
+  :root { color-scheme: dark; --bg:#0b0f17; --panel:#111826; --line:#1c2433; --line2:#243044;
+          --text:#e6edf3; --muted:#8b98a9; --accent:#2f6feb; --accent2:#6ea8fe; --ok:#3fb950; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: #0b0f17; color: #e6edf3;
+  body { margin: 0; background: var(--bg); color: var(--text);
          font-family: -apple-system, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif; }
-  header { padding: 26px 24px 14px; border-bottom: 1px solid #1c2433; }
+  header { padding: 26px 24px 18px; border-bottom: 1px solid var(--line); }
   h1 { margin: 0 0 6px; font-size: 22px; letter-spacing: .5px; }
-  header p { margin: 0; color: #8b98a9; font-size: 13px; }
-  main { max-width: 900px; margin: 0 auto; padding: 24px; }
-  label { display: block; margin-bottom: 14px; font-size: 13px; color: #8b98a9; }
-  input, textarea { width: 100%; margin-top: 6px; padding: 10px 12px; border-radius: 8px;
-         border: 1px solid #243044; background: #111826; color: #e6edf3;
+  header p { margin: 0; color: var(--muted); font-size: 13px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .chip { font-size: 12px; color: var(--muted); border: 1px solid var(--line2);
+          border-radius: 999px; padding: 3px 10px; background: #0e1420; }
+  .chip b { color: var(--text); font-weight: 600; }
+  main { max-width: 940px; margin: 0 auto; padding: 24px; }
+  .grid { display: grid; grid-template-columns: 1fr 160px; gap: 14px; }
+  @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+  label { display: block; margin-bottom: 14px; font-size: 13px; color: var(--muted); }
+  input, textarea, select { width: 100%; margin-top: 6px; padding: 10px 12px; border-radius: 8px;
+         border: 1px solid var(--line2); background: var(--panel); color: var(--text);
          font-size: 14px; font-family: inherit; }
-  textarea { min-height: 72px; resize: vertical; }
-  button { padding: 10px 20px; border-radius: 8px; border: 0; background: #2f6feb;
+  textarea { min-height: 74px; resize: vertical; }
+  .row { display: flex; align-items: center; gap: 12px; }
+  button { padding: 10px 20px; border-radius: 8px; border: 0; background: var(--accent);
          color: #fff; font-size: 14px; cursor: pointer; }
   button:disabled { background: #2a3446; cursor: default; }
-  #status { margin: 16px 0 10px; color: #8b98a9; font-size: 13px; min-height: 18px; }
-  #answer { white-space: pre-wrap; line-height: 1.75; font-size: 15px;
-         border-left: 3px solid #2f6feb; padding-left: 14px; margin: 10px 0 24px; }
-  .cite { border: 1px solid #1f2b3d; border-radius: 8px; padding: 10px 12px;
-         margin-bottom: 8px; background: #0f1522; }
-  .cite strong { font-size: 12px; color: #6ea8fe; }
-  .cite p { margin: 6px 0 0; font-size: 13px; color: #9fb0c4; line-height: 1.6; }
-  h2 { font-size: 14px; color: #8b98a9; font-weight: 600; margin: 24px 0 10px; }
+  #status { margin: 16px 0 10px; color: var(--muted); font-size: 13px; min-height: 18px; }
+  .timings { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 18px; }
+  .timing { font-size: 11px; color: var(--muted); background: #0e1420;
+            border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; }
+  .timing b { color: var(--accent2); font-weight: 600; }
+  #answer { white-space: pre-wrap; line-height: 1.8; font-size: 15px;
+         border-left: 3px solid var(--accent); padding: 4px 0 4px 14px; margin: 10px 0 24px;
+         overflow-wrap: anywhere; }
+  #answer .ref { background: #1b2a44; color: var(--accent2); border: 0; border-radius: 5px;
+         padding: 0 5px; margin: 0 1px; font-size: 12px; cursor: pointer; vertical-align: 1px; }
+  #answer .ref:hover { background: #274069; }
+  .cite { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;
+         margin-bottom: 10px; background: #0f1522; scroll-margin-top: 16px; }
+  .cite.flash { border-color: var(--accent2); box-shadow: 0 0 0 2px rgba(110,168,254,.18); }
+  .cite .head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+  .cite strong { font-size: 13px; color: var(--accent2); font-weight: 600; }
+  .cite .meta { font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .cite p { margin: 8px 0 0; font-size: 13px; color: #b9c7d8; line-height: 1.65;
+            white-space: pre-wrap; overflow-wrap: anywhere; }
+  .cite p.clamped { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
+            overflow: hidden; }
+  .cite .more { margin-top: 6px; font-size: 11px; color: var(--muted); background: none;
+            border: 0; padding: 0; cursor: pointer; }
+  h2 { font-size: 14px; color: var(--muted); font-weight: 600; margin: 24px 0 10px; }
+  .notice { border: 1px solid #4a3a12; background: #1a1608; color: #e3c07b;
+            border-radius: 8px; padding: 12px 14px; font-size: 13px; line-height: 1.7; }
+  .error { border: 1px solid #5a2222; background: #1c1010; color: #ff9d9d;
+           border-radius: 8px; padding: 12px 14px; font-size: 13px; }
+  a { color: var(--accent2); }
 </style>
 </head>
 <body>
 <header>
   <h1>LitScope</h1>
   <p>输入研究主题 -> 多源检索（arXiv / Crossref / PubMed）-> 去重归一化 -> 索引 -> 带可核对引用的回答</p>
+  <div class='chips' id='health'></div>
 </header>
 <main>
-  <label>研究主题<input id='topic' value='graph neural network'></label>
+  <div class='grid'>
+    <label>研究主题<input id='topic' value='graph neural network'></label>
+    <label>检索器
+      <select id='retriever'>
+        <option value=''>default</option>
+        <option value='bm25'>BM25（词法）</option>
+        <option value='dense'>dense（bge-m3）</option>
+        <option value='fulltext'>两级全文 + 重排</option>
+      </select>
+    </label>
+  </div>
   <label>问题<textarea id='question'>图神经网络靠什么机制传播信息？</textarea></label>
-  <button id='go'>提问</button>
-  <div id='status'></div>
+  <div class='row'>
+    <button id='go'>提问</button>
+    <span id='status'></span>
+  </div>
+  <div class='timings' id='timings'></div>
   <div id='answer'></div>
   <h2 id='cite-title' style='display:none'>引用来源</h2>
   <div id='citations'></div>
 </main>
 <script>
-var go = document.getElementById('go');
-var statusBox = document.getElementById('status');
-var answerBox = document.getElementById('answer');
-var citeBox = document.getElementById('citations');
-var citeTitle = document.getElementById('cite-title');
+var $ = function (id) { return document.getElementById(id); };
+var go = $('go'), statusBox = $('status'), answerBox = $('answer'),
+    citeBox = $('citations'), citeTitle = $('cite-title'), timingBox = $('timings');
 
-function setCites(items) {
-  citeBox.textContent = '';
+function esc(value) {
+  return String(value === undefined || value === null ? '' : value)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function chip(text) { return '<span class="chip">' + text + '</span>'; }
+
+function loadHealth() {
+  fetch('/api/health').then(function (r) { return r.json(); }).then(function (h) {
+    var parts = [];
+    parts.push(chip('embedder <b>' + esc(h.embedder) + '</b>'));
+    parts.push(chip('retriever <b>' + esc(h.retriever) + '</b>'));
+    parts.push(chip('reranker <b>' + esc(h.reranker || 'none') + '</b>'));
+    parts.push(chip('llm <b>' + esc(h.llm) + '</b>'));
+    var cache = h.embedder_cache || {};
+    parts.push(chip('query cache <b>' + esc(cache.hits || 0) + '/' +
+      esc((cache.hits || 0) + (cache.misses || 0)) + '</b>'));
+    var index = h.index_cache || {};
+    parts.push(chip('index cache <b>' + (index.enabled ? 'on' : 'off') + '</b>'));
+    if (h.embedder_error) { parts.push(chip('config <b>degraded</b>')); }
+    $('health').innerHTML = parts.join('');
+  }).catch(function () { $('health').innerHTML = chip('health <b>unavailable</b>'); });
+}
+
+var LABELS = {
+  sources: '检索', corpus_wait: '语料等待', abstract_index: '摘要索引',
+  fulltext_fetch: '全文下载', fulltext_index: '全文索引', answer: '生成',
+  build_total: '建库合计', index_cache_load: '缓存读取', index_cache_save: '缓存写入'
+};
+
+function setTimings(timings) {
+  var order = ['sources', 'fulltext_fetch', 'abstract_index', 'fulltext_index',
+               'index_cache_load', 'answer', 'build_total'];
+  var html = [];
+  (order || []).forEach(function (key) {
+    if (timings && typeof timings[key] === 'number') {
+      html.push('<span class="timing">' + (LABELS[key] || key) + ' <b>' +
+        timings[key].toFixed(2) + 's</b></span>');
+    }
+  });
+  if (timings && timings.index_cache) {
+    html.push('<span class="timing">cache <b>' + esc(timings.index_cache) + '</b></span>');
+  }
+  timingBox.innerHTML = html.join('');
+}
+
+function renderAnswer(text) {
+  return esc(text).replace(/\[(\d+)\]/g, function (match, number) {
+    return '<button class="ref" data-n="' + number + '">[' + number + ']</button>';
+  });
+}
+
+function setCites(items, paperIndex, invalid) {
+  citeBox.innerHTML = '';
   if (!items || !items.length) { citeTitle.style.display = 'none'; return; }
   citeTitle.style.display = 'block';
+  var byUid = {};
+  (paperIndex || []).forEach(function (paper) { byUid[paper.uid] = paper; });
   items.forEach(function (item) {
-    var wrap = document.createElement('div');
-    wrap.className = 'cite';
-    var head = document.createElement('strong');
-    head.textContent = '[' + item.n + '] ' + item.paper_uid + '  #' + item.chunk_index;
+    var paper = byUid[item.paper_uid] || {};
+    var card = document.createElement('div');
+    card.className = 'cite';
+    card.id = 'cite-' + item.n;
+    var head = document.createElement('div');
+    head.className = 'head';
+    var title = document.createElement('strong');
+    title.textContent = '[' + item.n + '] ' + (paper.title || item.paper_uid || '') +
+      (paper.year ? ' (' + paper.year + ')' : '');
+    var meta = document.createElement('span');
+    meta.className = 'meta';
+    meta.textContent = (item.section ? item.section + ' · ' : '') +
+      (typeof item.score === 'number' ? 'score ' + item.score.toFixed(3) : '');
+    head.appendChild(title);
+    head.appendChild(meta);
     var body = document.createElement('p');
-    body.textContent = (item.text || '').slice(0, 260);
-    wrap.appendChild(head);
-    wrap.appendChild(body);
-    citeBox.appendChild(wrap);
+    body.className = 'clamped';
+    body.textContent = item.text || '';
+    var more = document.createElement('button');
+    more.className = 'more';
+    more.textContent = '展开原文 / 收起';
+    more.addEventListener('click', function () { body.classList.toggle('clamped'); });
+    card.appendChild(head);
+    card.appendChild(body);
+    card.appendChild(more);
+    if (paper.url) {
+      var link = document.createElement('a');
+      link.className = 'more';
+      link.href = paper.url;
+      link.target = '_blank';
+      link.rel = 'noreferrer';
+      link.textContent = '原文链接';
+      link.style.marginLeft = '12px';
+      card.appendChild(link);
+    }
+    citeBox.appendChild(card);
   });
+  if (invalid && invalid.length) {
+    var warn = document.createElement('div');
+    warn.className = 'notice';
+    warn.textContent = '引用审计：模型输出了不存在的引用编号 ' + invalid.join(', ');
+    citeBox.appendChild(warn);
+  }
+}
+
+answerBox.addEventListener('click', function (event) {
+  var button = event.target.closest('.ref');
+  if (!button) { return; }
+  var card = $('cite-' + button.getAttribute('data-n'));
+  if (!card) { return; }
+  card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  card.classList.add('flash');
+  setTimeout(function () { card.classList.remove('flash'); }, 1200);
+});
+
+function refusal(data) {
+  var corpus = data.corpus || {};
+  var fulltext = corpus.fulltext || {};
+  var why = '检索没有返回任何段落，或返回的段落与问题零词面重叠，系统选择拒答而不是让模型自由发挥。';
+  if (fulltext && fulltext.error) { why += ' 全文状态：' + fulltext.error + '。'; }
+  return '<div class="notice"><b>未作答（已拒答）</b><br>' + esc(why) +
+    '<br>语料 ' + (corpus.papers || 0) + ' 篇 / ' + (corpus.chunks || 0) +
+    ' 块 · 检索器 ' + esc(data.retriever || '') + '</div>';
 }
 
 go.addEventListener('click', function () {
   var payload = {
-    topic: document.getElementById('topic').value,
-    question: document.getElementById('question').value
+    topic: $('topic').value,
+    question: $('question').value,
+    retriever: $('retriever').value
   };
   go.disabled = true;
-  statusBox.textContent = '检索并建立索引中，可能需要十几秒...';
-  answerBox.textContent = '';
+  answerBox.innerHTML = '';
   setCites([]);
+  timingBox.innerHTML = '';
+  var started = Date.now();
+  statusBox.textContent = '检索三源并建立索引中…';
+  var timer = setInterval(function () {
+    statusBox.textContent = '检索三源并建立索引中… ' +
+      ((Date.now() - started) / 1000).toFixed(1) + 's';
+  }, 100);
+
   fetch('/api/ask', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload)
   }).then(function (response) {
-    return response.json();
-  }).then(function (data) {
-    var usage = data.usage || {};
+    return response.json().then(function (body) {
+      return { ok: response.ok, body: body };
+    });
+  }).then(function (result) {
+    clearInterval(timer);
+    go.disabled = false;
+    var data = result.body || {};
+    if (!result.ok) {
+      statusBox.textContent = '失败';
+      answerBox.innerHTML = '<div class="error">' + esc(data.detail || '请求失败') + '</div>';
+      return;
+    }
     var corpus = data.corpus || {};
-    statusBox.textContent = '完成 · 语料 ' + (corpus.papers || 0) + ' 篇 / '
-      + (corpus.chunks || 0) + ' 块 · ' + (usage.total_tokens || 0) + ' tokens · '
-      + (usage.latency || 0) + 's';
-    answerBox.textContent = data.answer || '(空回答)';
-    setCites((data.citations || {}).valid);
-    go.disabled = false;
+    var usage = data.usage || {};
+    var fulltext = corpus.fulltext;
+    var seconds = ((Date.now() - started) / 1000).toFixed(2);
+    statusBox.textContent = '完成 · 语料 ' + (corpus.papers || 0) + ' 篇 / ' +
+      (corpus.chunks || 0) + ' 块' +
+      (fulltext && fulltext.with_fulltext ? ' · 全文 ' + fulltext.with_fulltext + ' 篇 / ' +
+        fulltext.chunks + ' 块' : '') +
+      ' · ' + (usage.total_tokens || 0) + ' tokens · ' + seconds + 's';
+    setTimings(data.timings || {});
+    if (data.empty) {
+      answerBox.innerHTML = refusal(data);
+      return;
+    }
+    answerBox.innerHTML = renderAnswer(data.answer || '');
+    setCites((data.citations || {}).valid, corpus.paper_index, (data.citations || {}).invalid);
   }).catch(function (error) {
-    statusBox.textContent = '失败: ' + error;
+    clearInterval(timer);
     go.disabled = false;
+    statusBox.textContent = '失败';
+    answerBox.innerHTML = '<div class="error">' + esc(String(error)) + '</div>';
   });
 });
+
+loadHealth();
 </script>
 </body>
 </html>

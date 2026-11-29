@@ -40,6 +40,12 @@ def create_app(service: Optional[CorpusService] = None) -> FastAPI:
             'reranker': svc.reranker.name,
             'fulltext_enabled': svc.wants_fulltext(),
         }
+        cache_stats = getattr(svc.embedder, 'stats', None)
+        if callable(cache_stats):
+            body['embedder_cache'] = cache_stats()
+        body['index_cache'] = dict(svc.index_cache_stats,
+                                   enabled=bool(svc.index_cache),
+                                   ttl_hours=svc.index_cache_ttl)
         # Only expose the config report when something is actually wrong, so a healthy
         # deployment does not advertise its environment on a public URL.
         # ?debug=1 always returns the config report (key names only, never values) so a

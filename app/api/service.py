@@ -5,22 +5,45 @@ from typing import Dict, List, Optional
 
 from ..dedupe import dedupe
 from ..fulltext import load_many
-from ..index import HashingEmbedder, build_embedder
+from ..index import HashingEmbedder, build_embedder, with_query_cache
+from ..index.cache import (DEFAULT_TTL_HOURS, corpus_key, embedder_tag, load_corpus,
+                           resolve_dir, save_corpus)
 from ..index.pipeline import build_fulltext_index, build_index
 from ..index.rerank import build_reranker
 from ..index.retrievers import RerankedRetriever, TwoStageRetriever, build_retriever
 from ..llm import LLMClient, build_llm
 from ..rag import ask_with_retriever
 from ..sources import build_sources
+from ..sources.pool import search_sources
 
 DEFAULT_SOURCES = ['arxiv', 'crossref', 'pubmed']
 DEFAULT_RETRIEVER = (os.environ.get('LITSCOPE_RETRIEVER') or 'bm25').strip().lower()
 FULLTEXT_RETRIEVER = 'fulltext'
-RERANK_CANDIDATES = int(os.environ.get('RERANK_CANDIDATES') or 20)
+
+
+def _as_int(name: str, default: int) -> int:
+    """Tolerant parse: a typo degrades to the default instead of failing on import."""
+    raw = (os.environ.get(name) or '').strip()
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        return default
+    return value if value > 0 else default
+
+
+def _as_float(name: str, default: float) -> float:
+    raw = (os.environ.get(name) or '').strip()
+    try:
+        return float(raw)
+    except (TypeError, ValueError):
+        return default
+
+
+RERANK_CANDIDATES = _as_int('RERANK_CANDIDATES', 20)
 # Full text is only ever used by the second stage, which looks at a handful of
 # shortlisted papers. Fetching bodies for the whole corpus multiplies first-request
 # latency (PDF download + embedding) for no recall gain, so it is capped.
-FULLTEXT_PAPERS = int(os.environ.get('LITSCOPE_FULLTEXT_PAPERS') or 6)
+FULLTEXT_PAPERS = _as_int('LITSCOPE_FULLTEXT_PAPERS', 6)
 SECRET_KEYS = {'DEEPSEEK_API_KEY', 'EMBEDDING_API_KEY'}
 CONFIG_KEYS = [
     'LLM_PROVIDER',
@@ -36,15 +59,20 @@ CONFIG_KEYS = [
     'LITSCOPE_RETRIEVER',
     'LITSCOPE_FULLTEXT_PAPERS',
     'LITSCOPE_FULLTEXT_CONCURRENCY',
+    'LITSCOPE_INDEX_CACHE',
+    'LITSCOPE_INDEX_TTL',
+    'SOURCE_CONCURRENCY',
     'EMBEDDING_BATCH',
     'EMBEDDING_CONCURRENCY',
+    'EMBEDDING_QUERY_CACHE',
 ]
 
 
 class CorpusService:
     def __init__(self, llm: Optional[LLMClient] = None, embedder=None,
                  source_factory=None, retriever: str = DEFAULT_RETRIEVER,
-                 fulltext_loader=None, reranker=None, fulltext_cache: str = ''):
+                 fulltext_loader=None, reranker=None, fulltext_cache: str = '',
+                 index_cache: Optional[str] = None):
         self._llm = llm
         self.embedder_error = ''
         if embedder is not None:
@@ -61,6 +89,9 @@ class CorpusService:
                 except Exception:
                     # Belt and braces: the fallback itself must never take the service down.
                     self.embedder = HashingEmbedder()
+        # Dense retrieval pays one remote round-trip per query. Repeat questions are
+        # common (UI retries, retriever switches, eval loops), so cache those vectors.
+        self.embedder = with_query_cache(self.embedder)
         self.source_factory = source_factory or build_sources
         self.default_retriever = retriever
         self.cache: Dict[str, dict] = {}
@@ -74,6 +105,12 @@ class CorpusService:
             self.embedder_error = (self.embedder_error + ' | rerank: ' + str(exc)[:160]).strip(' |')
         self.fulltext_cache = fulltext_cache or os.environ.get('LITSCOPE_FULLTEXT_CACHE') or os.path.join(
             tempfile.gettempdir(), 'litscope-fulltext')
+        # Off by default: unit tests and CI should never inherit a stale corpus from
+        # a previous run. scripts/serve.py turns it on for the real service.
+        self.index_cache = resolve_dir(index_cache if index_cache is not None
+                                       else (os.environ.get('LITSCOPE_INDEX_CACHE') or ''))
+        self.index_cache_ttl = _as_float('LITSCOPE_INDEX_TTL', DEFAULT_TTL_HOURS)
+        self.index_cache_stats = {'hits': 0, 'misses': 0, 'writes': 0, 'errors': 0}
 
     def config_report(self) -> Dict[str, str]:
         # Non-secret values are shown verbatim so a misconfigured deployment can be
@@ -113,13 +150,50 @@ class CorpusService:
             return self.cache[key]
 
         started = time.monotonic()
-        pooled = []
-        errors = []
-        for source in self.source_factory(chosen):
-            try:
-                pooled.extend(source.search(topic, per_source))
-            except Exception as exc:
-                errors.append({'source': source.name, 'error': str(exc)[:200]})
+        entry = self._corpus_from_disk(topic, per_source, chosen, started)
+        if entry is None:
+            entry = self._build_corpus(topic, per_source, chosen, started)
+        self.cache[key] = entry
+
+        if self.wants_fulltext():
+            entry['fulltext'] = self.load_fulltext(entry)
+        entry['timings']['build_total'] = round(time.monotonic() - started, 2)
+        return entry
+
+    def _corpus_from_disk(self, topic: str, per_source: int, chosen: List[str],
+                          started: float) -> Optional[dict]:
+        if not self.index_cache:
+            return None
+        loaded = load_corpus(self.index_cache, self._disk_key(topic, per_source, chosen),
+                             tag=self._cache_tag(), ttl_hours=self.index_cache_ttl,
+                             embedder_dim=getattr(self.embedder, 'dim', 0) or 0)
+        if loaded is None:
+            self.index_cache_stats['misses'] += 1
+            return None
+        self.index_cache_stats['hits'] += 1
+        return {
+            'topic': topic,
+            'papers': loaded.papers,
+            'store': loaded.store,
+            'errors': [],
+            'sources': chosen,
+            'retrievers': {},
+            'fulltext_store': None,
+            'fulltext': None,
+            # A cache hit has no network or embedding stage; reporting the load time
+            # separately keeps the timeline honest instead of showing fake zeros.
+            'timings': {'sources': 0.0, 'abstract_index': 0.0,
+                        'index_cache_load': round(time.monotonic() - started, 2),
+                        'index_cache': 'hit'},
+        }
+
+    def _build_corpus(self, topic: str, per_source: int, chosen: List[str],
+                      started: float) -> dict:
+        # The three adapters are independent network calls; running them serially
+        # made first paint wait for the sum of three round-trips.
+        outcome = search_sources(self.source_factory(chosen), topic, per_source)
+        pooled = outcome.papers
+        errors = outcome.errors
         searched = time.monotonic()
 
         papers = dedupe(pooled)
@@ -137,14 +211,31 @@ class CorpusService:
             # Stage timings travel with the API response so a cold start can be
             # attributed to one stage instead of guessed at.
             'timings': {'sources': round(searched - started, 2),
-                        'abstract_index': round(indexed - searched, 2)},
+                        'abstract_index': round(indexed - searched, 2),
+                        'index_cache': 'miss' if self.index_cache else 'off'},
         }
-        self.cache[key] = entry
-
-        if self.wants_fulltext():
-            entry['fulltext'] = self.load_fulltext(entry)
-        entry['timings']['build_total'] = round(time.monotonic() - started, 2)
+        self._save_to_disk(topic, per_source, chosen, papers, store, entry['timings'])
         return entry
+
+    def _cache_tag(self) -> str:
+        return embedder_tag(self.embedder)
+
+    def _disk_key(self, topic: str, per_source: int, chosen: List[str]) -> str:
+        return corpus_key(topic, per_source, chosen, self._cache_tag())
+
+    def _save_to_disk(self, topic: str, per_source: int, chosen: List[str], papers,
+                      store, timings: dict) -> None:
+        if not self.index_cache:
+            return
+        began = time.monotonic()
+        saved = save_corpus(self.index_cache, self._disk_key(topic, per_source, chosen),
+                            papers, store, self._cache_tag())
+        timings['index_cache_save'] = round(time.monotonic() - began, 2)
+        if saved is None:
+            self.index_cache_stats['errors'] += 1
+            timings['index_cache'] = 'write-failed'
+        else:
+            self.index_cache_stats['writes'] += 1
 
     def wants_fulltext(self) -> bool:
         return (self.default_retriever == FULLTEXT_RETRIEVER
@@ -209,20 +300,16 @@ class CorpusService:
 
     def search(self, query: str, limit: int = 10, sources: Optional[List[str]] = None) -> dict:
         chosen = list(sources) if sources else list(DEFAULT_SOURCES)
-        pooled = []
-        errors = []
-        for source in self.source_factory(chosen):
-            try:
-                pooled.extend(source.search(query, limit))
-            except Exception as exc:
-                errors.append({'source': source.name, 'error': str(exc)[:200]})
-        papers = dedupe(pooled)
+        outcome = search_sources(self.source_factory(chosen), query, limit)
+        papers = dedupe(outcome.papers)
         return {
             'query': query,
-            'raw': len(pooled),
+            'raw': len(outcome.papers),
             'count': len(papers),
             'papers': [paper.to_dict() for paper in papers],
-            'errors': errors,
+            'errors': outcome.errors,
+            'source_timings': outcome.per_source,
+            'elapsed': round(outcome.elapsed, 2),
         }
 
     def ask(self, topic: str, question: str, top_k: int = 5, per_source: int = 8,
@@ -244,5 +331,10 @@ class CorpusService:
             'errors': entry['errors'],
             'fulltext': entry.get('fulltext'),
             'reranker': self.reranker.name,
+            # Enough metadata for the UI to render a citation as "title, year, link"
+            # instead of a bare arXiv id. Counts alone force the reader to trust them.
+            'paper_index': [{'uid': paper.uid, 'title': paper.title, 'year': paper.year,
+                             'source': paper.source, 'url': paper.url,
+                             'doi': paper.doi} for paper in entry['papers']],
         }
         return result
